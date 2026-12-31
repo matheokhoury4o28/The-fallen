@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>The Fallen King</title>
+<style>
+:root{--paper:#f7f1dd;--ink:#1d302d;--gold:#d8a63d}
+*{box-sizing:border-box}body{margin:0;background:#17495d;color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+#app{height:100dvh;display:flex;flex-direction:column;max-width:1200px;margin:auto}
+header{background:var(--paper);padding:8px 10px;display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:3px solid #ad8235}
+h1{font-size:17px;margin:0}.small{font-size:11px;opacity:.75}.stats{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.pill{background:#fff9e8;border:1px solid #d7c79b;border-radius:12px;padding:4px 7px;font-size:12px;font-weight:750;white-space:nowrap}
+#scene{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none}canvas{display:block;width:100%;height:100%;touch-action:none}
+#quest{position:absolute;top:9px;left:9px;background:#fff9e9ed;padding:7px 9px;border-radius:10px;font-size:12px;max-width:68%;box-shadow:0 2px 8px #1234}
+#zoom{position:absolute;right:9px;top:9px;display:flex;flex-direction:column;gap:5px}
+button{font:inherit;font-weight:750;border:0;border-radius:10px;padding:9px 11px;background:var(--paper);color:var(--ink);box-shadow:0 2px 0 #b7a47a;cursor:pointer;white-space:nowrap}
+button:active{transform:translateY(1px);box-shadow:0 1px 0 #b7a47a}
+#bottom{background:var(--paper);border-top:3px solid #ad8235;padding:7px;display:flex;flex-direction:column;gap:6px}
+#selected{font-size:12px;min-height:16px}#actions{display:flex;gap:6px;overflow-x:auto;padding:2px 1px 5px}#actions button{font-size:12px;padding:9px}
+.primary{background:#e7bc52}
+#toast{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:#182a28;color:white;border-radius:10px;padding:8px 12px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;text-align:center}#toast.show{opacity:1}
+@media(min-width:700px){h1{font-size:20px}#bottom{padding:10px 14px}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+ <div><h1>👑 The Fallen King</h1><div class="small">Island Beginnings · playable prototype</div></div>
+ <div class="stats">
+  <span class="pill">⭐ Lv. <span id="level">1</span></span>
+  <span class="pill">🪙 <span id="coins">12</span></span>
+  <span class="pill">🪵 <span id="wood">0</span></span>
+  <span class="pill">🐟 <span id="fish">0</span></span>
+  <span class="pill">🌾 <span id="crops">0</span></span>
+  <span class="pill">🍎 <span id="fruit">0</span></span>
+ </div>
+</header>
+<div id="scene">
+ <canvas id="world"></canvas>
+ <div id="quest">Main goal: gather, grow food, sell goods, and expand your tiny island. Your character's build changes as his level rises.</div>
+ <div id="zoom"><button id="zin">＋ Zoom</button><button id="zout">－ Zoom</button><button id="resetView">⌖ Reset</button></div>
+ <div id="toast"></div>
+</div>
+<div id="bottom">
+ <div id="selected">Select a tile to begin.</div>
+ <div id="actions">
+  <button class="primary" id="gather">🪓 Gather / Harvest</button>
+  <button id="plant">🌱 Plant seeds (2 coins)</button>
+  <button id="trap">🪤 Build fish trap (5 wood)</button>
+  <button id="sell">🧺 Sell goods</button>
+  <button id="expand">🧱 Expand island (8 coins)</button>
+  <button id="fruitTree">🍎 Plant fruit tree (6 coins)</button>
+  <button id="wait">⏳ Wait 1 day</button>
+ </div>
+</div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('world'),ctx=canvas.getContext('2d'),TILE=48;
+let zoom=1,camX=0,camY=0,selected=null,toastTimer;
+const s={coins:12,wood:0,fish:0,crops:0,fruit:0,level:1,xp:0,day:1};
+const tiles=new Map(),key=(x,y)=>`${x},${y}`,get=(x,y)=>tiles.get(key(x,y));
+function put(x,y,type,more={}){tiles.set(key(x,y),{x,y,type,unlocked:true,growth:0,trap:false,...more})}
+[
+[0,0,'grass'],[1,0,'grass'],[2,0,'tree'],[-1,0,'sand'],[0,1,'grass'],[1,1,'farm'],[2,1,'grass'],[-1,1,'grass'],[-2,0,'sand'],[-2,1,'water'],[-1,2,'grass'],[0,2,'grass'],[1,2,'tree'],[2,2,'sand'],[0,-1,'grass'],[1,-1,'tree'],[-1,-1,'grass'],[2,-1,'sand'],[-2,2,'water'],[-2,3,'water']
+].forEach(a=>put(...a));
+let king={x:0,y:0};
+function resize(){const d=Math.min(devicePixelRatio||1,2);canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d;ctx.setTransform(d,0,0,d,0,0);draw()}
+window.addEventListener('resize',resize);
+function pos(x,y){return{x:canvas.clientWidth/2+camX+(x-y)*TILE*zoom/2,y:canvas.clientHeight/2+camY+(x+y)*TILE*zoom/4}}
+function diamond(x,y,color,stroke='#22483c'){const p=pos(x,y),w=TILE*zoom/2,h=TILE*zoom/4;ctx.beginPath();ctx.moveTo(p.x,p.y-h);ctx.lineTo(p.x+w,p.y);ctx.lineTo(p.x,p.y+h);ctx.lineTo(p.x-w,p.y);ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight;ctx.clearRect(0,0,w,h);ctx.fillStyle='#2c7890';ctx.fillRect(0,0,w,h);
+ for(let y=18;y<h;y+=46)for(let x=20+(Math.floor(y/46)%2)*17;x<w;x+=70){ctx.strokeStyle='#ffffff19';ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+8,y-3,x+16,y);ctx.stroke()}
+ const colors={grass:'#79b95b',sand:'#e7d18a',tree:'#79b95b',farm:'#a8bd63',water:'#2c7890',fruitTree:'#78b757',rock:'#9b9e98'};
+ [...tiles.values()].filter(t=>t.unlocked).sort((a,b)=>a.x+a.y-b.x-b.y).forEach(t=>{
+  diamond(t.x,t.y,colors[t.type]||colors.grass);const p=pos(t.x,t.y),z=zoom;
+  if(t.type==='tree'||t.type==='fruitTree'){
+   ctx.fillStyle='#765034';ctx.fillRect(p.x-3*z,p.y-8*z,6*z,15*z);
+   ctx.fillStyle=t.type==='fruitTree'?'#287744':'#2f8048';ctx.beginPath();ctx.arc(p.x,p.y-14*z,11*z,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#55a94f';ctx.beginPath();ctx.arc(p.x-5*z,p.y-17*z,6*z,0,Math.PI*2);ctx.fill();
+   if(t.type==='fruitTree'){ctx.fillStyle='#e04b3e';for(const [dx,dy] of [[-5,-14],[4,-12],[1,-19]]){ctx.beginPath();ctx.arc(p.x+dx*z,p.y+dy*z,2.5*z,0,Math.PI*2);ctx.fill()}}
+  }
+  if(t.type==='farm'){ctx.strokeStyle='#856b3d';ctx.lineWidth=2*z;for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(p.x-12*z,p.y+i*3*z);ctx.lineTo(p.x+12*z,p.y+i*3*z);ctx.stroke()}if(t.growth){ctx.fillStyle=t.growth>=3?'#e4b63d':'#39894b';for(let i=-1;i<=1;i++){ctx.beginPath();ctx.arc(p.x+i*7*z,p.y-5*z,3*z,0,7);ctx.fill()}}}
+  if(t.type==='water'&&t.trap){ctx.font=`${14*z}px sans-serif`;ctx.fillText('🪤',p.x-7*z,p.y+4*z)}
+  if(selected===t){const q=pos(t.x,t.y);ctx.strokeStyle='#ffdf58';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(q.x,q.y-TILE*z/4);ctx.lineTo(q.x+TILE*z/2,q.y);ctx.lineTo(q.x,q.y+TILE*z/4);ctx.lineTo(q.x-TILE*z/2,q.y);ctx.closePath();ctx.stroke()}
+ });
+ // Character body evolves with level. All versions are shirtless and wear shorts.
+ const p=pos(king.x,king.y),z=zoom;
+ const muscle=Math.min(1,(s.level-1)/7),shoulder=(8+muscle*4)*z,waist=(5+muscle*1.5)*z,bodyH=14*z;
+ // legs and shorts
+ ctx.lineCap='round';ctx.strokeStyle='#e7b28b';ctx.lineWidth=(3.2+muscle*.8)*z;
+ ctx.beginPath();ctx.moveTo(p.x-3*z,p.y-1*z);ctx.lineTo(p.x-5*z,p.y+8*z);ctx.moveTo(p.x+3*z,p.y-1*z);ctx.lineTo(p.x+5*z,p.y+8*z);ctx.stroke();
+ ctx.fillStyle='#9d2638';ctx.fillRect(p.x-6*z,p.y-7*z,12*z,7*z);
+ // torso: grows broader as levels rise
+ ctx.fillStyle='#e7b28b';ctx.beginPath();ctx.moveTo(p.x-shoulder,p.y-20*z);ctx.lineTo(p.x-shoulder*.78,p.y-7*z);ctx.lineTo(p.x-waist,p.y-5*z);ctx.lineTo(p.x+waist,p.y-5*z);ctx.lineTo(p.x+shoulder*.78,p.y-7*z);ctx.lineTo(p.x+shoulder,p.y-20*z);ctx.closePath();ctx.fill();
+ // arms
+ ctx.lineWidth=(3+muscle*1.5)*z;ctx.beginPath();ctx.moveTo(p.x-shoulder,p.y-19*z);ctx.lineTo(p.x-shoulder-2*z,p.y-8*z);ctx.moveTo(p.x+shoulder,p.y-19*z);ctx.lineTo(p.x+shoulder+2*z,p.y-8*z);ctx.stroke();
+ // head and hair
+ ctx.fillStyle='#e7b28b';ctx.beginPath();ctx.arc(p.x,p.y-25*z,5.5*z,0,Math.PI*2);ctx.fill();ctx.fillStyle='#3d2923';ctx.beginPath();ctx.arc(p.x,p.y-28*z,6*z,Math.PI,Math.PI*2);ctx.fill();ctx.fillRect(p.x-6*z,p.y-29*z,12*z,4*z);
+ if(s.level>=5){ctx.fillStyle='#f1c542';ctx.beginPath();ctx.moveTo(p.x-5*z,p.y-32*z);ctx.lineTo(p.x-4*z,p.y-37*z);ctx.lineTo(p.x,p.y-33*z);ctx.lineTo(p.x+4*z,p.y-37*z);ctx.lineTo(p.x+5*z,p.y-32*z);ctx.closePath();ctx.fill()}
+ ctx.fillStyle='#fff';ctx.font=`bold ${11*z}px system-ui`;ctx.textAlign='center';ctx.fillText('Lv.'+s.level,p.x,p.y+20*z);ctx.textAlign='start';
+}
+function stats(){['coins','wood','fish','crops','fruit','level'].forEach(k=>document.getElementById(k).textContent=s[k])}
+function say(msg){const e=document.getElementById('toast');e.textContent=msg;e.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.classList.remove('show'),2200)}
+function info(){document.getElementById('selected').textContent=selected?`Selected: ${selected.type} tile (${selected.x}, ${selected.y})${selected.growth?` · crop growth ${selected.growth}/3`:''}`:'Select a tile to begin.'}
+function gainXP(n){s.xp+=n;const need=s.level*5;if(s.xp>=need){s.xp-=need;s.level++;say(`Level up! Level ${s.level}. The king looks stronger!`)}stats()}
+function hit(px,py){let best=null,bd=999;for(const t of tiles.values()){if(!t.unlocked)continue;const p=pos(t.x,t.y),d=Math.abs(px-p.x)/(TILE*zoom*.52)+Math.abs(py-p.y)/(TILE*zoom*.28);if(d<1.12&&d<bd){best=t;bd=d}}return best}
+canvas.addEventListener('pointerdown',e=>{canvas._start={x:e.clientX,y:e.clientY,cx:camX,cy:camY,moved:false};canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{const a=canvas._start;if(!a)return;const dx=e.clientX-a.x,dy=e.clientY-a.y;if(Math.abs(dx)+Math.abs(dy)>8)a.moved=true;if(a.moved){camX=a.cx+dx;camY=a.cy+dy;draw()}});
+canvas.addEventListener('pointerup',e=>{const a=canvas._start;canvas._start=null;if(a&&!a.moved){selected=hit(e.offsetX,e.offsetY);info();draw()}});
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.55,Math.min(1.8,zoom+(e.deltaY<0?.1:-.1)));draw()},{passive:false});
+document.getElementById('zin').onclick=()=>{zoom=Math.min(1.8,zoom+.15);draw()};document.getElementById('zout').onclick=()=>{zoom=Math.max(.55,zoom-.15);draw()};document.getElementById('resetView').onclick=()=>{zoom=1;camX=camY=0;draw()};
+document.getElementById('gather').onclick=()=>{
+ if(!selected)return say('Select a tile first.');
+ if(selected.type==='tree'){selected.type='grass';s.wood+=3;gainXP(2);say('Collected 3 wood.')}
+ else if(selected.type==='fruitTree'){s.fruit+=2;gainXP(1);say('Collected 2 fruit.')}
+ else if(selected.type==='farm'){if(selected.growth>=3){s.crops+=3;selected.growth=0;gainXP(2);say('Harvested 3 crops.')}else say('Not ready yet. Plant seeds and wait a few days.')}
+ else if(selected.type==='water'){if(selected.trap){s.fish+=2;gainXP(1);say('Collected 2 fish.')}else say('Build a fish trap on this water tile first.')}
+ else say('Nothing to gather here yet.');
+ stats();info();draw()
+};
+document.getElementById('plant').onclick=()=>{if(!selected)return say('Select a grass or farm tile.');if(!['grass','farm'].includes(selected.type))return say('Seeds need grass or a farm plot.');if(selected.growth)return say('Something is already growing here.');if(s.coins<2)return say('You need 2 coins for seeds.');s.coins-=2;selected.type='farm';selected.growth=1;stats();gainXP(1);say('Seeds planted! Wait a few days.');draw();info()};
+document.getElementById('trap').onclick=()=>{if(!selected||selected.type!=='water')return say('Select a water tile to build a trap.');if(selected.trap)return say('There is already a trap here.');if(s.wood<5)return say('You need 5 wood.');s.wood-=5;selected.trap=true;stats();gainXP(2);say('Fish trap built!');draw()};
+document.getElementById('sell').onclick=()=>{const total=s.wood*2+s.fish*3+s.crops*2+s.fruit*3;if(!total)return say('Gather some goods before selling.');s.coins+=total;s.wood=s.fish=s.crops=s.fruit=0;stats();gainXP(2);say(`Sold your goods for ${total} coins.`)};
+document.getElementById('expand').onclick=()=>{if(!selected)return say('Select an island-edge tile first.');const choices=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:selected.x+dx,y:selected.y+dy})).filter(p=>!get(p.x,p.y));if(!choices.length)return say('No empty tile beside this spot. Select another edge tile.');if(s.coins<8)return say('You need 8 coins to expand.');s.coins-=8;const p=choices[0],r=Math.random();put(p.x,p.y,r<.18?'tree':r<.29?'sand':'grass');selected=get(p.x,p.y);stats();gainXP(2);info();draw();say('Island expanded by one tile!')};
+document.getElementById('fruitTree').onclick=()=>{if(!selected||selected.type!=='grass')return say('Select an empty grass tile for a fruit tree.');if(s.coins<6)return say('You need 6 coins.');s.coins-=6;selected.type='fruitTree';stats();gainXP(1);say('Fruit tree planted!');draw();info()};
+document.getElementById('wait').onclick=()=>{s.day++;for(const t of tiles.values())if(t.type==='farm'&&t.growth>0&&t.growth<3)t.growth++;stats();info();draw();say(`Day ${s.day}. Crops have grown.`)};
+stats();resize();
+})();
+</script>
+</body></html>
