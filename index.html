@@ -20,10 +20,10 @@ button:active{transform:translateY(1px);box-shadow:0 1px 0 #b7a47a}
 .primary{background:#e7bc52}
 #toast{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:#182a28;color:white;border-radius:10px;padding:8px 12px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;text-align:center}#toast.show{opacity:1}
 #joystick{position:absolute;left:14px;bottom:14px;width:112px;height:112px;border-radius:50%;background:#173b35aa;border:2px solid #f7f1ddbb;touch-action:none;display:grid;place-items:center;z-index:5;user-select:none}
-#joy-knob{width:44px;height:44px;border-radius:50%;background:#f7f1ddde;border:2px solid #ad8235;box-shadow:0 2px 6px #0005;transform:translate(0,0)}
+#joy-knob{pointer-events:none;width:44px;height:44px;border-radius:50%;background:#f7f1ddde;border:2px solid #ad8235;box-shadow:0 2px 6px #0005;transform:translate(0,0)}
 #bottom{padding-bottom:7px}
 #actions #gather{display:none}
-@media(max-width:600px){#quest{max-width:62%;font-size:11px}#bottom{gap:3px}#selected{font-size:11px}}
+@media(max-width:600px){#quest{max-width:62%;font-size:11px}#bottom{gap:3px}#selected{font-size:11px}#joystick{width:104px;height:104px;left:10px;bottom:10px}}
 @media(min-width:700px){h1{font-size:20px}#bottom{padding:10px 14px}}
 </style>
 </head>
@@ -113,14 +113,24 @@ function say(msg){const e=document.getElementById('toast');e.textContent=msg;e.c
 function info(){document.getElementById('selected').textContent=selected?`Selected: ${selected.type} tile (${selected.x}, ${selected.y})${selected.growth?` · crop growth ${selected.growth}/3`:''}`:'Select a tile to begin.'}
 function gainXP(n){s.xp+=n;const need=s.level*5;if(s.xp>=need){s.xp-=need;s.level++;say(`Level up! Level ${s.level}. The king looks stronger!`)}stats()}
 function hit(px,py){let best=null,bd=999;for(const t of tiles.values()){if(!t.unlocked)continue;const p=pos(t.x,t.y),d=Math.abs(px-p.x)/(TILE*zoom*.52)+Math.abs(py-p.y)/(TILE*zoom*.28);if(d<1.12&&d<bd){best=t;bd=d}}return best}
-canvas.addEventListener('pointerdown',e=>{canvas._start={x:e.clientX,y:e.clientY,cx:camX,cy:camY,moved:false};canvas.setPointerCapture(e.pointerId)});
-canvas.addEventListener('pointermove',e=>{const a=canvas._start;if(!a)return;const dx=e.clientX-a.x,dy=e.clientY-a.y;if(Math.abs(dx)+Math.abs(dy)>8)a.moved=true;if(a.moved){camX=a.cx+dx;camY=a.cy+dy;draw()}});
-canvas.addEventListener('pointerup',e=>{const a=canvas._start;canvas._start=null;if(a&&!a.moved){selected=hit(e.offsetX,e.offsetY);info();draw()}});
-function setJoy(e){const r=joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=34,len=Math.hypot(dx,dy)||1,scale=Math.min(1,max/len);moveVec={x:dx/len*scale,y:dy/len*scale};joyKnob.style.transform=`translate(${moveVec.x*max}px,${moveVec.y*max}px)`}
+canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&e.isPrimary===false)return;canvas._start={id:e.pointerId,x:e.clientX,y:e.clientY,cx:camX,cy:camY,moved:false};try{canvas.setPointerCapture(e.pointerId)}catch(_){} });
+canvas.addEventListener('pointermove',e=>{const a=canvas._start;if(!a||a.id!==e.pointerId)return;const dx=e.clientX-a.x,dy=e.clientY-a.y;if(Math.abs(dx)+Math.abs(dy)>8)a.moved=true;if(a.moved){camX=a.cx+dx;camY=a.cy+dy;draw()}});
+canvas.addEventListener('pointerup',e=>{const a=canvas._start;if(!a||a.id!==e.pointerId)return;canvas._start=null;if(!a.moved){const r=canvas.getBoundingClientRect();selected=hit(e.clientX-r.left,e.clientY-r.top);info();draw()}});
+canvas.addEventListener('pointercancel',e=>{if(canvas._start&&canvas._start.id===e.pointerId)canvas._start=null});
+function setJoy(e){
+ const r=joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+ const dx=e.clientX-cx,dy=e.clientY-cy,max=Math.min(r.width,r.height)*0.31,len=Math.hypot(dx,dy);
+ const scale=len>max?max/len:1;
+ moveVec={x:(dx*scale)/max,y:(dy*scale)/max};
+ joyKnob.style.transform=`translate(${moveVec.x*max}px,${moveVec.y*max}px)`;
+}
 function stopJoy(){joyPointer=null;moveVec={x:0,y:0};joyKnob.style.transform='translate(0,0)'}
-joystick.addEventListener('pointerdown',e=>{e.preventDefault();joyPointer=e.pointerId;joystick.setPointerCapture(e.pointerId);setJoy(e)});
+joystick.addEventListener('pointerdown',e=>{e.preventDefault();if(joyPointer!==null)return;joyPointer=e.pointerId;try{joystick.setPointerCapture(e.pointerId)}catch(_){}setJoy(e)});
 joystick.addEventListener('pointermove',e=>{if(e.pointerId===joyPointer){e.preventDefault();setJoy(e)}});
-joystick.addEventListener('pointerup',e=>{if(e.pointerId===joyPointer)stopJoy()});joystick.addEventListener('pointercancel',stopJoy);
+joystick.addEventListener('pointerup',e=>{if(e.pointerId===joyPointer)stopJoy()});
+joystick.addEventListener('pointercancel',e=>{if(e.pointerId===joyPointer)stopJoy()});
+joystick.addEventListener('lostpointercapture',e=>{if(e.pointerId===joyPointer)stopJoy()});
+window.addEventListener('pointerup',e=>{if(e.pointerId===joyPointer)stopJoy()});window.addEventListener('blur',()=>{stopJoy();keysDown.clear()});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopJoy();keysDown.clear()}});
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d','W','A','S','D'].includes(e.key)){keysDown.add(e.key);e.preventDefault()}});
 window.addEventListener('keyup',e=>keysDown.delete(e.key));
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.55,Math.min(1.8,zoom+(e.deltaY<0?.1:-.1)));draw()},{passive:false});
@@ -143,7 +153,21 @@ document.getElementById('wait').onclick=()=>{s.day++;for(const t of tiles.values
 
 function sellGoods(){const total=s.wood*2+s.fish*3+s.crops*2+s.fruit*3;if(total>0){s.coins+=total;s.wood=s.fish=s.crops=s.fruit=0;stats();gainXP(2);say(`Sold your goods for ${total} coins.`)}}
 function autoInteract(){let nearest=null,dist=999;for(const t of tiles.values()){if(!t.unlocked)continue;const d=Math.hypot(t.x-king.x,t.y-king.y);if(d<dist){dist=d;nearest=t}}if(!nearest||dist>0.72)return; if(nearest.type==='tree'){nearest.type='grass';s.wood+=3;gainXP(2);say('Chopped tree automatically: +3 wood.');stats();draw()}else if(nearest.type==='fruitTree'){s.fruit+=2;gainXP(1);say('Picked fruit automatically: +2 fruit.');stats();draw()}else if(nearest.type==='farm'&&nearest.growth>=3){nearest.growth=0;s.crops+=3;gainXP(2);say('Harvested crops automatically: +3 crops.');stats();draw()}else if(nearest.type==='water'&&nearest.trap){s.fish+=2;gainXP(1);say('Collected fish automatically: +2 fish.');stats();draw()}else if(nearest.type==='seller'){sellGoods()}}
-function loop(ts){const dt=Math.min((ts-(lastFrame||ts))/1000,0.04);lastFrame=ts;let vx=moveVec.x,vy=moveVec.y;if(keysDown.has('ArrowLeft')||keysDown.has('a')||keysDown.has('A'))vx-=1;if(keysDown.has('ArrowRight')||keysDown.has('d')||keysDown.has('D'))vx+=1;if(keysDown.has('ArrowUp')||keysDown.has('w')||keysDown.has('W'))vy-=1;if(keysDown.has('ArrowDown')||keysDown.has('s')||keysDown.has('S'))vy+=1;const len=Math.hypot(vx,vy);if(len>0){vx/=Math.max(1,len);vy/=Math.max(1,len);king.x+=vx*dt*2.1;king.y+=vy*dt*2.1;draw();autoTimer+=dt;if(autoTimer>0.35){autoTimer=0;autoInteract()}}requestAnimationFrame(loop)}
+function loop(ts){const dt=Math.min((ts-(lastFrame||ts))/1000,0.04);lastFrame=ts;let sx=moveVec.x,sy=moveVec.y;if(keysDown.has('ArrowLeft')||keysDown.has('a')||keysDown.has('A'))sx-=1;if(keysDown.has('ArrowRight')||keysDown.has('d')||keysDown.has('D'))sx+=1;if(keysDown.has('ArrowUp')||keysDown.has('w')||keysDown.has('W'))sy-=1;if(keysDown.has('ArrowDown')||keysDown.has('s')||keysDown.has('S'))sy+=1;const sl=Math.hypot(sx,sy);if(sl>1){sx/=sl;sy/=sl}if(sl>0.12){
+ /* Convert screen-space joystick input to isometric world axes without
+    normalizing again; this keeps horizontal and vertical screen movement
+    at the same apparent speed. */
+ const inputX=sx/sl,inputY=sy/sl;
+ const vx=(inputX+2*inputY)/2,vy=(-inputX+2*inputY)/2;
+ const speed=2.1*dt,nx=king.x+vx*speed,ny=king.y+vy*speed;
+ /* Use a forgiving land-area check so the king can cross tile edges smoothly. */
+ let onLand=false;
+ for(const t of tiles.values()){
+  if(!t.unlocked||t.type==='water')continue;
+  if(Math.max(Math.abs(t.x-nx),Math.abs(t.y-ny))<=0.72){onLand=true;break}
+ }
+ if(onLand){king.x=nx;king.y=ny;draw();autoTimer+=dt;if(autoTimer>0.3){autoTimer=0;autoInteract()}}
+}requestAnimationFrame(loop)}
 stats();resize();requestAnimationFrame(loop);
 })();
 </script>
