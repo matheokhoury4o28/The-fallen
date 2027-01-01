@@ -252,9 +252,28 @@
     const p=worldToScreen(o.x,o.y),z=state.camera.zoom;
     if(o.type==='tree') return drawTree(o,t);
     const artObjects={seller:['market',58,58],farm:['farm_patch',54,50],fish:['fish_barrel',48,45],rock:['rock',48,48],crystal:['crystal',48,58],cactus:['cactus',45,54],amberNode:['amber_ore',49,50],herb:['fern',42,42],glowMushroom:['mushrooms',45,43],birdNest:['fishing_net',43,38],shipwreck:['dock',55,43],treasure:['chest',46,43],ruins:['arch',48,50],animalShop:['market',54,54],stoneShop:['market',54,54],crystalShop:['market',54,54],swampShop:['market',54,54],desertShop:['market',54,54],volcanoShop:['market',54,54],frostShop:['market',54,54],pirateShop:['market',54,54],citadelShop:['cottage',58,55],sandNode:['rock',44,42],iceNode:['rock',44,44],pearlNode:['chest',39,37]};
-    if(o.type==='animal'){
+    if(o.type==='animal' && (o.kind==='deer'||o.kind==='rabbit')){
+      // Keep the hand-painted atlas body, but draw a small animated set of legs
+      // over its lower edge so the animal no longer slides on a static pose.
       const animalName=o.kind==='deer'?'deer':'rabbit';
-      if(drawArt(animalName,p.x-17*z,p.y-29*z,34*z,34*z))return;
+      if(drawArt(animalName,p.x-19*z,p.y-34*z+idleBob,38*z,43*z)){
+        const moving=!!o.moving;
+        const phase=moving?(o.animPhase||0):t*.0015+(o.x+o.y)*.025;
+        const stride=moving?Math.sin(phase)*3.2*z:Math.sin(phase)*.35*z;
+        const lift=moving?Math.max(0,Math.cos(phase))*1.1*z:0;
+        const idleBob=moving?Math.abs(Math.sin(phase*2))*.65*z:Math.sin(phase)*.45*z;
+        const legColor=o.kind==='deer'?'#80502f':'#8d7866';
+        ctx.save();ctx.strokeStyle=legColor;ctx.lineWidth=(o.kind==='deer'?2.8:2.3)*z;ctx.lineCap='round';
+        // Far legs first, then near legs, with opposing phases for a clear gait.
+        for(let i=0;i<4;i++){
+          const side=i%2===0?-1:1, front=i<2;
+          const swing=(i===0||i===3)?stride:-stride;
+          const x=p.x+(front?7:-7)*z+side*2*z;
+          const y=p.y-2*z+idleBob;
+          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+swing,y+8*z-lift*(i%2===0?1:0));ctx.stroke();
+        }
+        ctx.restore();return;
+      }
     }
     if(artObjects[o.type]){const [name,w,h]=artObjects[o.type];if(drawArt(name,p.x-w*z/2,p.y-h*z*.82,w*z,h*z))return;}
     if(o.type==='seller'){
@@ -341,16 +360,23 @@
   }
   function drawPlayer(t){
     const p=worldToScreen(state.player.x,state.player.y),z=state.camera.zoom;
-    const moving=Math.abs(state.joystick.x)+Math.abs(state.joystick.y)>0.12 || keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight||keys.w||keys.a||keys.s||keys.d;
+    const moving=Math.hypot(state.joystick.x,state.joystick.y)>.08 || keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight||keys.w||keys.a||keys.s||keys.d;
     const phase=t*.014,bob=moving?Math.abs(Math.cos(phase))*2.2*z:Math.sin(t*.002)*.7*z;
     if(art.king_front && art.king_front.complete && art.king_front.naturalWidth){
       ctx.fillStyle='rgba(12,43,42,.30)';ctx.beginPath();ctx.ellipse(p.x,p.y+13*z,13*z,5*z,0,0,Math.PI*2);ctx.fill();
       const h=59*z,w=34*z;
-      // Bob and a slight alternating lean create a readable walk cycle using the hand-painted king sprite.
-      ctx.save();ctx.translate(p.x,p.y+bob);ctx.rotate(moving?Math.sin(phase)*.035:0);
-      drawArt('king_front',-w/2,-h+13*z,w,h);ctx.restore();
-      if(state.gear.armor){ctx.fillStyle='rgba(204,221,239,.88)';ctx.fillRect(p.x-8*z,p.y-24*z+bob,16*z,9*z);ctx.fillStyle='#e6c36b';ctx.fillRect(p.x-2*z,p.y-21*z+bob,4*z,3*z);}
-      if(state.level>1){ctx.fillStyle='rgba(255,235,128,.85)';ctx.beginPath();ctx.arc(p.x+13*z,p.y-42*z+bob,2*z,0,Math.PI*2);ctx.fill();}
+      // The atlas contains two distinct full-body walk poses. Alternate them
+      // from the movement accumulator, rather than wall-clock time, so they
+      // stay in step with actual player movement and freeze cleanly at rest.
+      const horizontal=Math.abs(Math.cos(state.player.dir||0))>.72;
+      const facingBack=Math.sin(state.player.dir||0)<-.45;
+      const walkFrame=moving?((Math.floor(state.player.walk*1.7)%2===0)?'king_walk_a':'king_walk_b'):null;
+      const sprite=walkFrame||(horizontal?(Math.cos(state.player.dir||0)>=0?'king_side_right':'king_side_left'):(facingBack?'king_back':'king_front'));
+      const frameBob=moving?Math.sin(state.player.walk*2)*.65*z:bob;
+      ctx.save();ctx.translate(p.x,p.y+frameBob);ctx.rotate(moving?Math.sin(state.player.walk)*.012:0);
+      drawArt(sprite,-w/2,-h+13*z,w,h);ctx.restore();
+      if(state.gear.armor){ctx.fillStyle='rgba(204,221,239,.88)';ctx.fillRect(p.x-8*z,p.y-24*z+frameBob,16*z,9*z);ctx.fillStyle='#e6c36b';ctx.fillRect(p.x-2*z,p.y-21*z+frameBob,4*z,3*z);}
+      if(state.level>1){ctx.fillStyle='rgba(255,235,128,.85)';ctx.beginPath();ctx.arc(p.x+13*z,p.y-42*z+frameBob,2*z,0,Math.PI*2);ctx.fill();}
       if(state.work){const wbar=34*z,ratio=Math.max(0,1-state.work.remaining/state.work.total);ctx.fillStyle='#15343b';ctx.fillRect(p.x-wbar/2,p.y-49*z,wbar,5*z);ctx.fillStyle='#f5d56a';ctx.fillRect(p.x-wbar/2,p.y-49*z,wbar*ratio,5*z);}
       return;
     }
@@ -584,7 +610,7 @@
       o.moving=near||o.rest<=0;
       if(o.moving){const speed=near?38:15;const nx=o.x+Math.cos(o.angle)*speed*dt,ny=o.y+Math.sin(o.angle)*speed*dt;
         const homeX=o.homeX??o.x,homeY=o.homeY??o.y;
-        if(Math.abs(nx-homeX)<TILE*1.35&&Math.abs(ny-homeY)<TILE*1.35&&isWalkable(Math.round(nx/TILE),Math.round(ny/TILE))){o.x=nx;o.y=ny;}else{o.angle+=Math.PI*(.55+Math.random()*.25);o.rest=.5;}
+        if(Math.abs(nx-homeX)<TILE*1.35&&Math.abs(ny-homeY)<TILE*1.35&&isWalkable(Math.round(nx/TILE),Math.round(ny/TILE))){o.x=nx;o.y=ny;o.animPhase=(o.animPhase||0)+dt*(near?10:6);}else{o.moving=false;o.angle+=Math.PI*(.55+Math.random()*.25);o.rest=.5;}
       }
     }
     if(state.weather==='Rain'&&state.weatherParticles.length<95){for(let i=0;i<3;i++)state.weatherParticles.push({x:Math.random()*vw,y:-10-Math.random()*vh,v:260+Math.random()*180});}
