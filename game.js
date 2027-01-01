@@ -9,11 +9,13 @@
     message: document.getElementById('message'), joystick: document.getElementById('joystick'),
     stick: document.getElementById('stick'), help: document.getElementById('help-panel')
   };
+  const stats=document.querySelector('.stats');
+  for(const [id,label] of [['stone','🪨'],['hides','🦴'],['meat','🍖']]){const span=document.createElement('span');span.innerHTML=label+' <b id="'+id+'">0</b>';stats.appendChild(span);}
   const TILE = 64;
   let vw = innerWidth, vh = innerHeight, dpr = 1, lastTime = 0, messageTimer;
   const keys = {};
   const state = {
-    coins: 0, wood: 0, fish: 0, seeds: 3, level: 1,
+    coins: 0, wood: 0, fish: 0, seeds: 3, stone: 0, hides: 0, meat: 0, level: 1,
     camera: {x:0,y:0,zoom:1},
     player: {x:0,y:0,dir:0,walk:0},
     joystick: {x:0,y:0,active:false,pointer:null},
@@ -25,7 +27,7 @@
   const setTile = (x,y) => state.tiles.add(tileKey(x,y));
   function save() {
     try { localStorage.setItem(state.saveKey, JSON.stringify({
-      coins:state.coins,wood:state.wood,fish:state.fish,seeds:state.seeds,level:state.level,
+      coins:state.coins,wood:state.wood,fish:state.fish,seeds:state.seeds,stone:state.stone,hides:state.hides,meat:state.meat,level:state.level,
       tiles:[...state.tiles], bridges:[...state.bridges], expansions:state.expansions, crops:state.crops, player:{x:state.player.x,y:state.player.y}
     })); } catch(e) {}
   }
@@ -33,13 +35,13 @@
     try {
       const s = JSON.parse(localStorage.getItem(state.saveKey) || 'null');
       if (!s) return false;
-      Object.assign(state,{coins:s.coins||0,wood:s.wood||0,fish:s.fish||0,seeds:s.seeds??3,level:s.level||1});
+      Object.assign(state,{coins:s.coins||0,wood:s.wood||0,fish:s.fish||0,seeds:s.seeds??3,stone:s.stone||0,hides:s.hides||0,meat:s.meat||0,level:s.level||1});
       // Keep the designed starter island. Old versions used random expansion, so old extra tiles are not reused.
       state.tiles = new Set();
       for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)setTile(x,y);
       state.expansions = {east:!!s.expansions?.east,south:!!s.expansions?.south};
       state.bridges = new Set(Array.isArray(s.bridges)?s.bridges:[]);
-      state.crops = Array.isArray(s.crops)?s.crops.filter(c=>Math.abs(c.x/TILE)<=1&&Math.abs(c.y/TILE)<=1):[];
+      state.crops = Array.isArray(s.crops)?s.crops:[];
       if (s.player) Object.assign(state.player,s.player);
       // Rebuild each purchased island in its exact, authored location.
       if(state.expansions.east) unlockIsland('east',false);
@@ -51,36 +53,42 @@
     for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)setTile(x,y);
     const loaded=load();
     state.objects=[];
-    addObject('tree',-1,0); addObject('tree',1,-1);
-    addObject('farm',0,1); addObject('fish',-1,1);
-    addObject('seller',1,0); addObject('rock',0,-1);
-    addObject('eastGate',1,1); addObject('southGate',-1,-1);
-    if(state.expansions.east){addObject('tree',5,0);addObject('farm',4,0);addObject('rock',6,1);}
-    if(state.expansions.south){addObject('fish',0,4);addObject('tree',1,5);addObject('farm',-1,5);addObject('rock',1,6);}
+    // Island 1: wood, crops, fishing and the starter trader.
+    addObject('tree',-1,0); addObject('tree',0,-1);
+    addObject('farm',0,1); addObject('fish',1,0);
+    addObject('seller',-1,1); addObject('eastGate',1,1); addObject('southGate',-1,-1);
+    // Rebuild purchased islands at fixed locations, never as random land tiles.
+    if(state.expansions.east) buildIsland('east');
+    if(state.expansions.south) buildIsland('south');
     if(!loaded){state.player.x=0;state.player.y=0.15;}
   }
   function addObject(type,tx,ty){ if(!state.objects.some(o=>o.type===type&&o.x===tx*TILE&&o.y===ty*TILE))state.objects.push({type,x:tx*TILE,y:ty*TILE,used:0}); }
-  function unlockIsland(which,announce=true){
+  function buildIsland(which){
     if(which==='east'){
-      state.expansions.east=true;
       [[2,0],[3,0]].forEach(([x,y])=>state.bridges.add(tileKey(x,y)));
       for(let y=-1;y<=1;y++)for(let x=4;x<=6;x++)setTile(x,y);
-      addObject('tree',5,0);addObject('farm',4,0);addObject('rock',6,1);
+      // Island 2 is a dedicated rocky quarry with its own stone merchant.
+      addObject('rock',4,-1);addObject('rock',5,0);addObject('rock',6,1);addObject('rock',4,1);addObject('stoneShop',6,-1);
     } else if(which==='south'){
-      state.expansions.south=true;
       [[0,2],[0,3]].forEach(([x,y])=>state.bridges.add(tileKey(x,y)));
       for(let y=4;y<=6;y++)for(let x=-1;x<=1;x++)setTile(x,y);
-      addObject('fish',0,4);addObject('tree',1,5);addObject('farm',-1,5);addObject('rock',1,6);
+      // Island 3 is a wildlife island with animal materials and its own trader.
+      addObject('animal',-1,4);addObject('animal',1,4);addObject('animal',0,5);addObject('animalShop',1,6);
     }
+  }
+  function unlockIsland(which,announce=true){
+    if(which==='east')state.expansions.east=true;
+    else if(which==='south')state.expansions.south=true;
+    buildIsland(which);
     state.level=1+(state.expansions.east?1:0)+(state.expansions.south?1:0);
-    if(announce){say(which==='east'?'Eastern island purchased! Cross the new bridge.':'Southern island purchased! Cross the new bridge.');updateUI();save();renderActions();}
+    if(announce){say(which==='east'?'Stone island purchased! Cross the bridge to reach the quarry and stone shop.':'Wildlife island purchased! Cross the bridge to find animals and the materials shop.');updateUI();save();lastActionSignature='';renderActions();}
   }
   function isWalkable(tx,ty){return hasTile(tx,ty)||state.bridges.has(tileKey(tx,ty));}
   function resize(){
     vw=innerWidth;vh=innerHeight;dpr=Math.min(devicePixelRatio||1,2);
     canvas.width=Math.floor(vw*dpr);canvas.height=Math.floor(vh*dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    ui.joystick.style.display = 'block';
+    ui.joystick.style.display = (('ontouchstart' in window)||navigator.maxTouchPoints>0) ? 'block' : 'none';
   }
   addEventListener('resize',resize); resize(); initWorld();
   function say(text){
@@ -90,6 +98,7 @@
   function updateUI(){
     ui.coins.textContent=state.coins;ui.wood.textContent=state.wood;
     ui.fish.textContent=state.fish;ui.seeds.textContent=state.seeds;
+    for(const id of ['stone','hides','meat']){const el=document.getElementById(id);if(el)el.textContent=state[id];}
   }
   function worldToScreen(x,y){
     const z=state.camera.zoom;
@@ -99,7 +108,7 @@
     ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}
   }
   function drawOcean(t){
-    ctx.fillStyle='#2995b0';ctx.fillRect(0,0,vw,vh);
+    const sea=ctx.createLinearGradient(0,0,vw,vh);sea.addColorStop(0,'#176f91');sea.addColorStop(.52,'#299fba');sea.addColorStop(1,'#145c7d');ctx.fillStyle=sea;ctx.fillRect(0,0,vw,vh);
     // Soft, drifting ocean highlights.
     for(let i=0;i<34;i++){
       const x=((i*137 + t*.012)%(vw+100))-50;
@@ -115,9 +124,10 @@
     roundRect(p.x-s/2+4*z,p.y-s/2+4*z,s-8*z,s-8*z,5*z,'#6cae69','#4b8b59');
     ctx.strokeStyle='rgba(255,255,255,.10)';ctx.lineWidth=1;
     ctx.beginPath();ctx.moveTo(p.x-s/2+8*z,p.y-s/2+16*z);ctx.lineTo(p.x+s/2-9*z,p.y-s/2+16*z);ctx.stroke();
-    // tiny grass flecks
-    ctx.fillStyle='#3f8e55';
-    for(let i=0;i<4;i++){const gx=p.x+((i*13)%27-13)*z,gy=p.y+((i*17)%25-12)*z;ctx.fillRect(gx,gy,2*z,4*z);}
+    // layered grass, flowers, pebbles and softly lit tile edges
+    ctx.fillStyle='#3f8e55';for(let i=0;i<8;i++){const gx=p.x+((i*19+tx*7+ty*3)%43-21)*z,gy=p.y+((i*23+tx*5+ty*11)%43-21)*z;ctx.beginPath();ctx.ellipse(gx,gy,1.5*z,3*z,.3,0,Math.PI*2);ctx.fill();}
+    if((tx+ty)%3===0){ctx.fillStyle='#f5d77c';ctx.beginPath();ctx.arc(p.x+12*z,p.y-8*z,2*z,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff2bb';ctx.beginPath();ctx.arc(p.x+12*z,p.y-8*z,1*z,0,Math.PI*2);ctx.fill();}
+    ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=2*z;ctx.strokeRect(p.x-s/2+3*z,p.y-s/2+3*z,s-6*z,s-6*z);
   }
   function drawBridge(tx,ty,t){
     const p=worldToScreen(tx*TILE,ty*TILE),z=state.camera.zoom,s=TILE*z;
@@ -131,9 +141,11 @@
   function drawTree(o,t){
     const p=worldToScreen(o.x,o.y),z=state.camera.zoom;
     ctx.fillStyle='#6c482c';ctx.fillRect(p.x-5*z,p.y-5*z,10*z,22*z);
-    ctx.fillStyle='#256849';ctx.beginPath();ctx.arc(p.x,p.y-13*z,19*z,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(15,45,35,.22)';ctx.beginPath();ctx.ellipse(p.x+3*z,p.y+9*z,20*z,7*z,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#1d5a3d';ctx.beginPath();ctx.arc(p.x,p.y-13*z,20*z,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#39865a';ctx.beginPath();ctx.arc(p.x-8*z,p.y-18*z,12*z,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#65a765';ctx.beginPath();ctx.arc(p.x+6*z,p.y-20*z,9*z,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#7fbd70';ctx.beginPath();ctx.arc(p.x-4*z,p.y-25*z,6*z,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#f3e4a1';ctx.beginPath();ctx.arc(p.x+5*z,p.y-26*z,2*z,0,Math.PI*2);ctx.fill();
   }
   function drawObject(o,t){
@@ -156,10 +168,23 @@
     } else if(o.type==='eastGate'||o.type==='southGate'){
       ctx.fillStyle='#70482d';ctx.fillRect(p.x-3*z,p.y-7*z,6*z,22*z);
       roundRect(p.x-15*z,p.y-24*z,30*z,19*z,3*z,o.type==='eastGate'?'#d7b66a':'#c79a57','#68472c');
-      ctx.fillStyle='#4b3726';ctx.font=`bold ${7*z}px system-ui`;ctx.textAlign='center';ctx.fillText(o.type==='eastGate'?'EAST':'SOUTH',p.x,p.y-12*z);
+      ctx.fillStyle='#4b3726';ctx.font=`bold ${7*z}px system-ui`;ctx.textAlign='center';ctx.fillText(o.type==='eastGate'?'QUARRY':'WILDLIFE',p.x,p.y-12*z);
     } else if(o.type==='rock'){
-      ctx.fillStyle='#7f9290';ctx.beginPath();ctx.moveTo(p.x-15*z,p.y+9*z);ctx.lineTo(p.x-10*z,p.y-8*z);ctx.lineTo(p.x+2*z,p.y-15*z);ctx.lineTo(p.x+15*z,p.y-4*z);ctx.lineTo(p.x+13*z,p.y+10*z);ctx.closePath();ctx.fill();
-      ctx.strokeStyle='#b7c6bd';ctx.lineWidth=2*z;ctx.stroke();
+      ctx.fillStyle='rgba(15,34,42,.2)';ctx.beginPath();ctx.ellipse(p.x,p.y+9*z,18*z,6*z,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#647c83';ctx.beginPath();ctx.moveTo(p.x-17*z,p.y+9*z);ctx.lineTo(p.x-13*z,p.y-7*z);ctx.lineTo(p.x-3*z,p.y-17*z);ctx.lineTo(p.x+8*z,p.y-12*z);ctx.lineTo(p.x+17*z,p.y+1*z);ctx.lineTo(p.x+12*z,p.y+11*z);ctx.closePath();ctx.fill();
+      ctx.strokeStyle='#b7c6bd';ctx.lineWidth=2*z;ctx.stroke();ctx.strokeStyle='#d6e0d7';ctx.lineWidth=1.5*z;ctx.beginPath();ctx.moveTo(p.x-9*z,p.y-5*z);ctx.lineTo(p.x-3*z,p.y-12*z);ctx.stroke();
+    } else if(o.type==='animal'){
+      const bob=Math.sin(t*.004+o.x)*1.5*z;ctx.fillStyle='rgba(15,34,25,.23)';ctx.beginPath();ctx.ellipse(p.x,p.y+9*z,17*z,6*z,0,0,Math.PI*2);ctx.fill();
+      // Friendly island deer: body, legs, head and antlers.
+      ctx.fillStyle='#a9794d';ctx.beginPath();ctx.ellipse(p.x,p.y-2*z+bob,13*z,8*z,0,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='#805536';ctx.lineWidth=3*z;ctx.beginPath();ctx.moveTo(p.x-7*z,p.y+2*z);ctx.lineTo(p.x-8*z,p.y+10*z);ctx.moveTo(p.x+6*z,p.y+2*z);ctx.lineTo(p.x+7*z,p.y+10*z);ctx.stroke();
+      ctx.fillStyle='#c08c5d';ctx.beginPath();ctx.ellipse(p.x+11*z,p.y-9*z+bob,6*z,7*z,.25,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f1d4ad';ctx.beginPath();ctx.ellipse(p.x+14*z,p.y-6*z+bob,3*z,2*z,0,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='#e3c79c';ctx.lineWidth=2*z;ctx.beginPath();ctx.moveTo(p.x+9*z,p.y-15*z+bob);ctx.lineTo(p.x+7*z,p.y-21*z+bob);ctx.lineTo(p.x+4*z,p.y-23*z+bob);ctx.moveTo(p.x+10*z,p.y-15*z+bob);ctx.lineTo(p.x+13*z,p.y-21*z+bob);ctx.lineTo(p.x+16*z,p.y-22*z+bob);ctx.stroke();
+    } else if(o.type==='stoneShop'||o.type==='animalShop'){
+      roundRect(p.x-19*z,p.y-13*z,38*z,26*z,4*z,o.type==='stoneShop'?'#687b80':'#8b6744','#403b35');
+      ctx.fillStyle=o.type==='stoneShop'?'#9eb2b6':'#d8b878';ctx.beginPath();ctx.moveTo(p.x-23*z,p.y-13*z);ctx.lineTo(p.x,p.y-28*z);ctx.lineTo(p.x+23*z,p.y-13*z);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#f8e8bc';ctx.font=`bold ${8*z}px system-ui`;ctx.textAlign='center';ctx.fillText(o.type==='stoneShop'?'QUARRY':'WILDLIFE',p.x,p.y-17*z);
+      ctx.fillStyle='#3b2c24';ctx.fillRect(p.x-4*z,p.y-2*z,8*z,15*z);
     }
   }
   function drawPlayer(t){
@@ -212,17 +237,20 @@
     }
     if(!o){if(lastActionSignature!=='none'){ui.actions.innerHTML='';ui.hint.textContent='Explore your island';state.actionKey='';lastActionSignature='none';}return;}
     const cropNow=state.crops.find(c=>c.x===o.x&&c.y===o.y);
-    const signature=[o.type,cropNow?cropNow.grown?'grown':'growing':'empty',state.seeds,state.coins,state.wood,state.fish,state.expansions.east,state.expansions.south].join(':');
+    const signature=[o.type,cropNow?cropNow.grown?'grown':'growing':'empty',state.seeds,state.coins,state.wood,state.fish,state.expansions.east,state.expansions.south,state.stone,state.hides,state.meat].join(':');
     if(signature===lastActionSignature)return;lastActionSignature=signature;ui.actions.innerHTML='';
     let actions=[];
     if(o.type==='tree')actions=[['🪓 Chop wood · 3 sec','chop']];
     if(o.type==='fish')actions=[['🐟 Catch fish · 2 sec','fish']];
     if(o.type==='farm')actions=cropNow?(cropNow.grown?[['🌾 Harvest · 2 sec','harvest']]:[['🌱 Growing…','wait']]):state.seeds>0?[['🌱 Plant seed · 1 sec','plant']]:[['🌱 Buy seeds at trader','needseeds']];
-    if(o.type==='seller')actions=[['🪙 Sell resources','sell'],['🌱 Buy 3 seeds — 5 coins','buyseeds']];
-    if(o.type==='rock')actions=[['🪨 Gather stone · 3 sec','stone']];
+    if(o.type==='seller')actions=[['🪙 Sell island goods','sell'],['🌱 Buy 3 seeds — 5 coins','buyseeds']];
+    if(o.type==='stoneShop')actions=[['🪨 Sell stone · 5 coins each','sellStone'],['⛏️ Buy pickaxe upgrade · 20 coins','pickaxe']];
+    if(o.type==='animalShop')actions=[['🦴 Sell hides and meat','sellAnimal'],['🧺 Buy animal supplies · 12 coins','animalSupplies']];
+    if(o.type==='animal')actions=[['🦌 Gather materials · 4 sec','hunt']];
+    if(o.type==='rock')actions=[['🪨 Mine stone · 3 sec','stone']];
     if(o.type==='eastGate')actions=state.expansions.east?[['🌉 Eastern island owned','owned']]:[['🏝️ Buy eastern island · 30 coins','buyEast']];
     if(o.type==='southGate')actions=state.expansions.south?[['🌉 Southern island owned','owned']]:[['🏝️ Buy southern island · 45 coins','buySouth']];
-    ui.hint.textContent=({tree:'Tree nearby',fish:'Fishing spot nearby',farm:cropNow?(cropNow.grown?'Crops ready to harvest':'Crops are growing'):'Farm plot nearby',seller:'Island trader',rock:'Stone deposit',eastGate:state.expansions.east?'Path to the eastern island':'Eastern island purchase marker',southGate:state.expansions.south?'Path to the southern island':'Southern island purchase marker'})[o.type];
+    ui.hint.textContent=({tree:'Tree nearby',fish:'Fishing spot nearby',farm:cropNow?(cropNow.grown?'Crops ready to harvest':'Crops are growing'):'Farm plot nearby',seller:'Starter island trader',rock:'Stone deposit',animal:'Wildlife nearby',stoneShop:'Quarry shop',animalShop:'Wildlife materials shop',eastGate:state.expansions.east?'Path to the eastern island':'Eastern island purchase marker',southGate:state.expansions.south?'Path to the southern island':'Southern island purchase marker'})[o.type];
     state.actionKey=actions[0]?.[1]||'';
     for(const [label,action] of actions){const b=document.createElement('button');b.className='action-btn';b.textContent=label;
       if((action==='buyseeds'&&state.coins<5)||(action==='buyEast'&&state.coins<30)||(action==='buySouth'&&state.coins<45)||action==='owned')b.style.opacity='.65';
@@ -230,10 +258,10 @@
   }
   function doAction(action,o){
     if(state.work)return;
-    const timed={chop:3.2,fish:2.4,plant:1.2,harvest:1.8,stone:2.8};
-    if(timed[action]){state.work={action,target:{type:o.type,x:o.x,y:o.y},total:timed[action],remaining:timed[action]};state.player.action=action;lastActionSignature='';say(({chop:'Chopping wood…',fish:'Fishing…',plant:'Planting seed…',harvest:'Harvesting crops…',stone:'Gathering stone…'})[action]);renderActions();return;}
+    const timed={chop:3.2,fish:2.4,plant:1.2,harvest:1.8,stone:2.8,hunt:4};
+    if(timed[action]){state.work={action,target:{type:o.type,x:o.x,y:o.y},total:timed[action],remaining:timed[action]};state.player.action=action;lastActionSignature='';say(({chop:'Chopping wood…',fish:'Fishing…',plant:'Planting seed…',harvest:'Harvesting crops…',stone:'Mining stone…',hunt:'Gathering animal materials…'})[action]);renderActions();return;}
     if(action==='sell'){
-      const earned=state.wood*3+state.fish*4;if(earned<=0)return say('Gather wood or fish before selling.');
+      const earned=state.wood*3+state.fish*4+state.seeds*0;if(earned<=0)return say('Gather wood or fish before selling.');
       state.coins+=earned;state.wood=0;state.fish=0;say(`Sold your goods for ${earned} coins.`);
     }else if(action==='buyseeds'){
       if(state.coins<5)return say('You need 5 coins.');state.coins-=5;state.seeds+=3;say('Bought 3 seeds.');
@@ -241,16 +269,28 @@
       if(state.coins<30)return say('You need 30 coins to buy the eastern island.');state.coins-=30;unlockIsland('east');return;
     }else if(action==='buySouth'){
       if(state.coins<45)return say('You need 45 coins to buy the southern island.');state.coins-=45;unlockIsland('south');return;
-    }else if(action==='needseeds')say('Visit the trader to buy seeds.');
+    }else if(action==='sellStone'){if(state.stone<=0)return say('Mine stone on this island first.');const earned=state.stone*5;state.coins+=earned;state.stone=0;say(`Sold stone for ${earned} coins.`);}
+    else if(action==='pickaxe'){if(state.coins<20)return say('You need 20 coins for the pickaxe upgrade.');state.coins-=20;state.level++;say('Pickaxe upgraded! Stone gathering is now more rewarding.');}
+    else if(action==='sellAnimal'){if(state.hides+state.meat<=0)return say('Gather animal materials first.');const earned=state.hides*4+state.meat*3;state.coins+=earned;state.hides=0;state.meat=0;say(`Sold animal materials for ${earned} coins.`);}
+    else if(action==='animalSupplies'){if(state.coins<12)return say('You need 12 coins.');state.coins-=12;state.seeds+=2;say('Bought supplies: +2 seeds.');}
+    else if(action==='needseeds')say('Visit the trader to buy seeds.');
     else if(action==='wait')say('The crop is still growing.');
     else if(action==='owned')say('This island is already yours.');
     updateUI();save();lastActionSignature='';renderActions();
+  }
+  function scheduleTreeRespawn(oldX,oldY){
+    // Respawn only on the starter island, at a random free tree spot after a short regrowth delay.
+    setTimeout(()=>{
+      const candidates=[[-1,0],[1,-1],[0,-1],[-1,-1],[0,0],[1,0],[0,1],[-1,1],[1,1]]
+        .filter(([tx,ty])=>!state.objects.some(o=>Math.hypot(o.x-tx*TILE,o.y-ty*TILE)<25));
+      if(candidates.length){const [tx,ty]=candidates[Math.floor(Math.random()*candidates.length)];addObject('tree',tx,ty);say('A new tree has grown on the starter island.');save();lastActionSignature='';}
+    },15000);
   }
   function finishWork(){
     const w=state.work;if(!w)return;const o=state.objects.find(v=>v.type===w.target.type&&v.x===w.target.x&&v.y===w.target.y);
     state.work=null;state.player.action='';
     if(!o){say('Work cancelled.');return;}
-    if(w.action==='chop'){state.wood+=2;o.used++;say('Chopping complete: +2 wood.');}
+    if(w.action==='chop'){state.wood+=2;const oldX=o.x,oldY=o.y;state.objects=state.objects.filter(v=>v!==o);say('Tree chopped down: +2 wood. A new tree will grow elsewhere.');scheduleTreeRespawn(oldX,oldY);}
     else if(w.action==='fish'){state.fish+=1;say('Fishing complete: +1 fish.');}
     else if(w.action==='plant'){
       if(state.seeds<=0){say('You need seeds first.');return;}
@@ -258,7 +298,8 @@
       setTimeout(()=>{const c=state.crops.find(c=>c.x===o.x&&c.y===o.y);if(c){c.grown=true;save();lastActionSignature='';}},12000);
     }else if(w.action==='harvest'){
       const i=state.crops.findIndex(c=>c.x===o.x&&c.y===o.y&&c.grown);if(i>=0){state.crops.splice(i,1);state.seeds+=2;say('Harvest complete: +2 seeds.');}else say('The crop is not ready.');
-    }else if(w.action==='stone'){state.coins+=1;say('Stone gathered and traded for 1 coin.');}
+    }else if(w.action==='stone'){state.stone+=1+(state.level>1?1:0);say(`Stone mined: +${1+(state.level>1?1:0)} stone.`);}
+    else if(w.action==='hunt'){state.hides+=1;state.meat+=1;say('Animal materials gathered: +1 hide and +1 meat. The animal will return later.');const ax=o.x,ay=o.y;state.objects=state.objects.filter(v=>v!==o);setTimeout(()=>{if(state.expansions.south&&!state.objects.some(v=>v.type==='animal'&&v.x===ax&&v.y===ay))addObject('animal',ax/TILE,ay/TILE);save();lastActionSignature='';},18000);}
     updateUI();save();lastActionSignature='';renderActions();
   }
   function draw(t){
