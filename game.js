@@ -17,7 +17,7 @@
     camera: {x:0,y:0,zoom:1},
     player: {x:0,y:0,dir:0,walk:0},
     joystick: {x:0,y:0,active:false,pointer:null},
-    tiles: new Set(), crops: [], objects: [], actionKey: '',
+    tiles: new Set(), bridges: new Set(), expansions: {east:false,south:false}, crops: [], objects: [], actionKey: '', work: null,
     saveKey: 'theFallenSaveV1'
   };
   const tileKey = (x,y) => `${x},${y}`;
@@ -26,7 +26,7 @@
   function save() {
     try { localStorage.setItem(state.saveKey, JSON.stringify({
       coins:state.coins,wood:state.wood,fish:state.fish,seeds:state.seeds,level:state.level,
-      tiles:[...state.tiles], crops:state.crops, player:{x:state.player.x,y:state.player.y}
+      tiles:[...state.tiles], bridges:[...state.bridges], expansions:state.expansions, crops:state.crops, player:{x:state.player.x,y:state.player.y}
     })); } catch(e) {}
   }
   function load() {
@@ -34,28 +34,48 @@
       const s = JSON.parse(localStorage.getItem(state.saveKey) || 'null');
       if (!s) return false;
       Object.assign(state,{coins:s.coins||0,wood:s.wood||0,fish:s.fish||0,seeds:s.seeds??3,level:s.level||1});
-      if (Array.isArray(s.tiles)) state.tiles = new Set(s.tiles);
-      if (Array.isArray(s.crops)) state.crops = s.crops;
+      // Keep the designed starter island. Old versions used random expansion, so old extra tiles are not reused.
+      state.tiles = new Set();
+      for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)setTile(x,y);
+      state.expansions = {east:!!s.expansions?.east,south:!!s.expansions?.south};
+      state.bridges = new Set(Array.isArray(s.bridges)?s.bridges:[]);
+      state.crops = Array.isArray(s.crops)?s.crops.filter(c=>Math.abs(c.x/TILE)<=1&&Math.abs(c.y/TILE)<=1):[];
       if (s.player) Object.assign(state.player,s.player);
+      // Rebuild each purchased island in its exact, authored location.
+      if(state.expansions.east) unlockIsland('east',false);
+      if(state.expansions.south) unlockIsland('south',false);
       return true;
     } catch(e) { return false; }
   }
   function initWorld() {
-    // A small, cross-shaped starter island surrounded by ocean.
-    [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([x,y])=>setTile(x,y));
-    if (!load()) {
-      state.objects = [];
-      addObject('tree', -1, 0); addObject('tree', 1, -1);
-      addObject('farm', 0, 1); addObject('fish', -1, 1);
-      addObject('seller', 1, 0); addObject('rock', 0, -1);
-      state.player.x = 0; state.player.y = 0.15;
-    } else {
-      addObject('tree', -1, 0); addObject('tree', 1, -1);
-      addObject('farm', 0, 1); addObject('fish', -1, 1);
-      addObject('seller', 1, 0); addObject('rock', 0, -1);
-    }
+    for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)setTile(x,y);
+    const loaded=load();
+    state.objects=[];
+    addObject('tree',-1,0); addObject('tree',1,-1);
+    addObject('farm',0,1); addObject('fish',-1,1);
+    addObject('seller',1,0); addObject('rock',0,-1);
+    addObject('eastGate',1,1); addObject('southGate',-1,-1);
+    if(state.expansions.east){addObject('tree',5,0);addObject('farm',4,0);addObject('rock',6,1);}
+    if(state.expansions.south){addObject('fish',0,4);addObject('tree',1,5);addObject('farm',-1,5);addObject('rock',1,6);}
+    if(!loaded){state.player.x=0;state.player.y=0.15;}
   }
-  function addObject(type,tx,ty){ state.objects.push({type,x:tx*TILE,y:ty*TILE,used:0}); }
+  function addObject(type,tx,ty){ if(!state.objects.some(o=>o.type===type&&o.x===tx*TILE&&o.y===ty*TILE))state.objects.push({type,x:tx*TILE,y:ty*TILE,used:0}); }
+  function unlockIsland(which,announce=true){
+    if(which==='east'){
+      state.expansions.east=true;
+      [[2,0],[3,0]].forEach(([x,y])=>state.bridges.add(tileKey(x,y)));
+      for(let y=-1;y<=1;y++)for(let x=4;x<=6;x++)setTile(x,y);
+      addObject('tree',5,0);addObject('farm',4,0);addObject('rock',6,1);
+    } else if(which==='south'){
+      state.expansions.south=true;
+      [[0,2],[0,3]].forEach(([x,y])=>state.bridges.add(tileKey(x,y)));
+      for(let y=4;y<=6;y++)for(let x=-1;x<=1;x++)setTile(x,y);
+      addObject('fish',0,4);addObject('tree',1,5);addObject('farm',-1,5);addObject('rock',1,6);
+    }
+    state.level=1+(state.expansions.east?1:0)+(state.expansions.south?1:0);
+    if(announce){say(which==='east'?'Eastern island purchased! Cross the new bridge.':'Southern island purchased! Cross the new bridge.');updateUI();save();renderActions();}
+  }
+  function isWalkable(tx,ty){return hasTile(tx,ty)||state.bridges.has(tileKey(tx,ty));}
   function resize(){
     vw=innerWidth;vh=innerHeight;dpr=Math.min(devicePixelRatio||1,2);
     canvas.width=Math.floor(vw*dpr);canvas.height=Math.floor(vh*dpr);
@@ -90,50 +110,34 @@
   }
   function drawTile(tx,ty){
     const p=worldToScreen(tx*TILE,ty*TILE),z=state.camera.zoom,s=TILE*z;
-    // Layered sandy edge, richer grass and deterministic tile details.
-    roundRect(p.x-s/2,p.y-s/2,s,s,7*z,'#d8bd7f','#a78c59');
-    roundRect(p.x-s/2+3*z,p.y-s/2+3*z,s-6*z,s-6*z,5*z,'#75b96d','#4d9156');
-    ctx.fillStyle='rgba(255,255,255,.10)';
-    ctx.beginPath();ctx.ellipse(p.x-10*z,p.y-13*z,15*z,7*z,-.4,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle='rgba(38,107,61,.38)';ctx.lineWidth=1*z;
-    for(let i=0;i<7;i++){
-      const gx=p.x+((((tx*17+i*11)%43)-21))*z;
-      const gy=p.y+((((ty*19+i*7)%39)-19))*z;
-      ctx.beginPath();ctx.moveTo(gx,gy+3*z);ctx.lineTo(gx+2*z,gy-2*z);ctx.lineTo(gx+4*z,gy+3*z);ctx.stroke();
+    // sand rim, grass center, subtle square edges
+    roundRect(p.x-s/2,p.y-s/2,s,s,7*z,'#d9c18a','#a68e5f');
+    roundRect(p.x-s/2+4*z,p.y-s/2+4*z,s-8*z,s-8*z,5*z,'#6cae69','#4b8b59');
+    ctx.strokeStyle='rgba(255,255,255,.10)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(p.x-s/2+8*z,p.y-s/2+16*z);ctx.lineTo(p.x+s/2-9*z,p.y-s/2+16*z);ctx.stroke();
+    // tiny grass flecks
+    ctx.fillStyle='#3f8e55';
+    for(let i=0;i<4;i++){const gx=p.x+((i*13)%27-13)*z,gy=p.y+((i*17)%25-12)*z;ctx.fillRect(gx,gy,2*z,4*z);}
+  }
+  function drawBridge(tx,ty,t){
+    const p=worldToScreen(tx*TILE,ty*TILE),z=state.camera.zoom,s=TILE*z;
+    ctx.fillStyle='#76502f';ctx.fillRect(p.x-s*.34,p.y-s*.48,s*.68,s*.96);
+    for(let i=-2;i<=2;i++){
+      ctx.fillStyle=i%2?'#b8844c':'#c9975c';ctx.fillRect(p.x-s*.31,p.y+i*s*.17-s*.045,s*.62,s*.09);
+      ctx.strokeStyle='#68452d';ctx.lineWidth=Math.max(1,z);ctx.strokeRect(p.x-s*.31,p.y+i*s*.17-s*.045,s*.62,s*.09);
     }
-    // Tiny pebbles along the beach rim.
-    ctx.fillStyle='#f0d8a0';
-    for(let i=0;i<4;i++){
-      const px=p.x+((((tx*13+i*17)%53)-26))*z;
-      const py=p.y+((((ty*11+i*9)%53)-26))*z;
-      if(Math.abs(px-p.x)>s*.37||Math.abs(py-p.y)>s*.37){
-        ctx.beginPath();ctx.ellipse(px,py,2*z,1.3*z,.3,0,Math.PI*2);ctx.fill();
-      }
-    }
+    ctx.fillStyle='#e4c58a';ctx.fillRect(p.x-s*.39,p.y-s*.48,s*.07,s*.96);ctx.fillRect(p.x+s*.32,p.y-s*.48,s*.07,s*.96);
   }
   function drawTree(o,t){
     const p=worldToScreen(o.x,o.y),z=state.camera.zoom;
-    // Ground shadow
-    ctx.fillStyle='rgba(20,57,43,.24)';
-    ctx.beginPath();ctx.ellipse(p.x+3*z,p.y+8*z,23*z,9*z,0,0,Math.PI*2);ctx.fill();
-    // Trunk and branches
-    ctx.fillStyle='#684126';ctx.fillRect(p.x-5*z,p.y-9*z,10*z,27*z);
-    ctx.strokeStyle='#8a5b34';ctx.lineWidth=3*z;
-    ctx.beginPath();ctx.moveTo(p.x,p.y-3*z);ctx.lineTo(p.x-10*z,p.y-15*z);ctx.moveTo(p.x,p.y-7*z);ctx.lineTo(p.x+10*z,p.y-17*z);ctx.stroke();
-    // Multi-layered canopy for a fuller silhouette
-    ctx.fillStyle='#205a3f';ctx.beginPath();ctx.arc(p.x,p.y-17*z,22*z,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#2d754b';ctx.beginPath();ctx.arc(p.x-10*z,p.y-19*z,14*z,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#398b56';ctx.beginPath();ctx.arc(p.x+9*z,p.y-22*z,14*z,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#55a760';ctx.beginPath();ctx.arc(p.x-2*z,p.y-29*z,12*z,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#7ac36c';ctx.beginPath();ctx.arc(p.x-7*z,p.y-30*z,5*z,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#f3df8b';ctx.beginPath();ctx.arc(p.x+8*z,p.y-27*z,2*z,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#6c482c';ctx.fillRect(p.x-5*z,p.y-5*z,10*z,22*z);
+    ctx.fillStyle='#256849';ctx.beginPath();ctx.arc(p.x,p.y-13*z,19*z,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#39865a';ctx.beginPath();ctx.arc(p.x-8*z,p.y-18*z,12*z,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#65a765';ctx.beginPath();ctx.arc(p.x+6*z,p.y-20*z,9*z,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#f3e4a1';ctx.beginPath();ctx.arc(p.x+5*z,p.y-26*z,2*z,0,Math.PI*2);ctx.fill();
   }
   function drawObject(o,t){
     const p=worldToScreen(o.x,o.y),z=state.camera.zoom;
-    if(o.type!=='tree'){
-      ctx.fillStyle='rgba(18,54,48,.20)';
-      ctx.beginPath();ctx.ellipse(p.x+2*z,p.y+10*z,20*z,6*z,0,0,Math.PI*2);ctx.fill();
-    }
     if(o.type==='tree') return drawTree(o,t);
     if(o.type==='seller'){
       roundRect(p.x-16*z,p.y-11*z,32*z,22*z,4*z,'#9b6842','#5b402c');
@@ -149,6 +153,10 @@
       ctx.fillStyle='#1e789c';ctx.beginPath();ctx.ellipse(p.x,p.y,17*z,10*z,0,0,Math.PI*2);ctx.fill();
       ctx.fillStyle='#7bd5e6';ctx.beginPath();ctx.moveTo(p.x+12*z,p.y);ctx.lineTo(p.x+23*z,p.y-8*z);ctx.lineTo(p.x+23*z,p.y+8*z);ctx.closePath();ctx.fill();
       ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p.x-7*z,p.y-2*z,2*z,0,Math.PI*2);ctx.fill();
+    } else if(o.type==='eastGate'||o.type==='southGate'){
+      ctx.fillStyle='#70482d';ctx.fillRect(p.x-3*z,p.y-7*z,6*z,22*z);
+      roundRect(p.x-15*z,p.y-24*z,30*z,19*z,3*z,o.type==='eastGate'?'#d7b66a':'#c79a57','#68472c');
+      ctx.fillStyle='#4b3726';ctx.font=`bold ${7*z}px system-ui`;ctx.textAlign='center';ctx.fillText(o.type==='eastGate'?'EAST':'SOUTH',p.x,p.y-12*z);
     } else if(o.type==='rock'){
       ctx.fillStyle='#7f9290';ctx.beginPath();ctx.moveTo(p.x-15*z,p.y+9*z);ctx.lineTo(p.x-10*z,p.y-8*z);ctx.lineTo(p.x+2*z,p.y-15*z);ctx.lineTo(p.x+15*z,p.y-4*z);ctx.lineTo(p.x+13*z,p.y+10*z);ctx.closePath();ctx.fill();
       ctx.strokeStyle='#b7c6bd';ctx.lineWidth=2*z;ctx.stroke();
@@ -156,61 +164,37 @@
   }
   function drawPlayer(t){
     const p=worldToScreen(state.player.x,state.player.y),z=state.camera.zoom;
-    const moving=Math.abs(state.joystick.x)+Math.abs(state.joystick.y)>0.12 ||
-      keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight||keys.w||keys.a||keys.s||keys.d;
-    const phase=moving ? t*.014 : 0;
-    const swing=moving ? Math.sin(phase) : 0;
-    const opposite=moving ? Math.sin(phase+Math.PI) : 0;
-    const bob=moving ? Math.abs(Math.sin(phase))*2.3*z : Math.sin(t*.002)*.45*z;
-    const dir=state.player.dir||0;
-    const faceX=Math.cos(dir), faceY=Math.sin(dir);
-    // Shadow stays on the ground while the body bounces.
-    ctx.fillStyle='rgba(17,52,49,.32)';
-    ctx.beginPath();ctx.ellipse(p.x,p.y+13*z,14*z,5*z,0,0,Math.PI*2);ctx.fill();
-    // Back arm swings opposite to the front arm.
-    ctx.lineCap='round';
-    ctx.strokeStyle='#a96c49';ctx.lineWidth=4.5*z;
-    ctx.beginPath();
-    ctx.moveTo(p.x-7*z,p.y-10*z+bob);
-    ctx.lineTo(p.x-10*z+opposite*5*z,p.y-2*z+bob+Math.abs(opposite)*2*z);
-    ctx.moveTo(p.x+7*z,p.y-10*z+bob);
-    ctx.lineTo(p.x+10*z+swing*5*z,p.y-2*z+bob+Math.abs(swing)*2*z);
+    const moving=Math.abs(state.joystick.x)+Math.abs(state.joystick.y)>0.12 || keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight||keys.w||keys.a||keys.s||keys.d;
+    const phase=t*.014,walk=moving?Math.sin(phase):0,bob=moving?Math.abs(Math.cos(phase))*1.8*z:0;
+    const working=state.work&&state.work.action, swing=working?Math.sin(t*.025)*.8:0;
+    const face= Math.cos(state.player.dir||0)>=0?1:-1;
+    // Ground shadow and a more readable, layered character silhouette.
+    ctx.fillStyle='rgba(12,43,42,.30)';ctx.beginPath();ctx.ellipse(p.x,p.y+14*z,13*z,5*z,0,0,Math.PI*2);ctx.fill();
+    // Feet and legs
+    ctx.strokeStyle='#583d2d';ctx.lineWidth=5*z;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(p.x-4*z,p.y+3*z+bob);ctx.lineTo(p.x-5*z+walk*4*z,p.y+12*z);
+    ctx.moveTo(p.x+4*z,p.y+3*z+bob);ctx.lineTo(p.x+5*z-walk*4*z,p.y+12*z);ctx.stroke();
+    // Shorts with a belt
+    roundRect(p.x-8*z,p.y-2*z+bob,16*z,9*z,3*z,'#4265a1','#263e6d');
+    ctx.fillStyle='#e5c06a';ctx.fillRect(p.x-7*z,p.y-1*z+bob,14*z,2*z);
+    // Arms animate differently while working
+    ctx.strokeStyle='#bd8057';ctx.lineWidth=4.5*z;
+    ctx.beginPath();ctx.moveTo(p.x-6*z,p.y-11*z+bob);ctx.lineTo(p.x-10*z+walk*3*z,p.y-3*z+bob);
+    ctx.moveTo(p.x+6*z,p.y-11*z+bob);
+    if(working)ctx.lineTo(p.x+face*(9+swing*7)*z,p.y-8*z+bob+swing*5*z);else ctx.lineTo(p.x+10*z-walk*3*z,p.y-3*z+bob);
     ctx.stroke();
-    // Legs clearly alternate in a walk cycle.
-    ctx.strokeStyle='#6d4831';ctx.lineWidth=5.5*z;
-    ctx.beginPath();
-    ctx.moveTo(p.x-4*z,p.y+1*z+bob);
-    ctx.lineTo(p.x-5*z+swing*7*z,p.y+11*z-Math.abs(swing)*1.8*z);
-    ctx.moveTo(p.x+4*z,p.y+1*z+bob);
-    ctx.lineTo(p.x+5*z+opposite*7*z,p.y+11*z-Math.abs(opposite)*1.8*z);
-    ctx.stroke();
-    // Shorts and waistband
-    roundRect(p.x-8*z,p.y-2*z+bob,16*z,9*z,3*z,'#315d9a','#233f70');
-    ctx.fillStyle='#e6d9ad';ctx.fillRect(p.x-7*z,p.y-2*z+bob,14*z,2*z);
-    // Bare torso, slightly broader at higher levels.
-    const bodyW=(state.level>3?9:7)*z, bodyH=(state.level>5?18:16)*z;
-    roundRect(p.x-bodyW,p.y-17*z+bob,bodyW*2,bodyH,5*z,'#b97750','#8e573d');
-    ctx.fillStyle='#d38d61';
-    ctx.beginPath();ctx.ellipse(p.x-3*z,p.y-12*z+bob,2*z,5*z,-.25,0,Math.PI*2);ctx.fill();
-    // Neck and head
-    ctx.fillStyle='#b97750';ctx.fillRect(p.x-3*z,p.y-21*z+bob,6*z,6*z);
-    ctx.fillStyle='#d99b70';ctx.beginPath();ctx.arc(p.x,p.y-24*z+bob,7.5*z,0,Math.PI*2);ctx.fill();
-    // Hair and face direction change with movement direction.
-    ctx.fillStyle='#38251f';
-    ctx.beginPath();ctx.arc(p.x,p.y-27*z+bob,7.7*z,Math.PI,Math.PI*2);ctx.fill();
-    ctx.beginPath();ctx.ellipse(p.x-5*z,p.y-25*z+bob,3*z,4*z,-.3,Math.PI,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#4b3024';ctx.fillRect(p.x-7*z,p.y-24*z+bob,14*z,2*z);
-    if(faceY < -.45){
-      // Looking north: hair covers most of the face.
-      ctx.fillStyle='#38251f';ctx.beginPath();ctx.arc(p.x,p.y-25*z+bob,7*z,Math.PI,Math.PI*2);ctx.fill();
-    } else {
-      const eyeX=faceX>.35?3*z:faceX<-.35?-3*z:2*z;
-      ctx.fillStyle='#2b211d';ctx.beginPath();ctx.arc(p.x+eyeX,p.y-23*z+bob,1.2*z,0,Math.PI*2);ctx.fill();
-    }
-    if(state.level>1){
-      ctx.strokeStyle='#f5d66b';ctx.lineWidth=2.2*z;
-      ctx.beginPath();ctx.arc(p.x,p.y-24*z+bob,9*z,Math.PI*1.08,Math.PI*1.92);ctx.stroke();
-    }
+    // Torso, neck, head, hair and face
+    roundRect(p.x-7*z,p.y-16*z+bob,14*z,17*z,5*z,'#b9784f','#8a573b');
+    ctx.fillStyle='#d99b70';ctx.beginPath();ctx.ellipse(p.x,p.y-21*z+bob,7*z,8*z,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#392720';ctx.beginPath();ctx.arc(p.x,p.y-24*z+bob,7*z,Math.PI,Math.PI*2);ctx.fill();
+    ctx.fillRect(p.x-7*z,p.y-24*z+bob,4*z,4*z);
+    ctx.fillStyle='#fff2d6';ctx.beginPath();ctx.arc(p.x+face*2.5*z,p.y-21*z+bob,1.2*z,0,Math.PI*2);ctx.fill();
+    // Crown becomes more ornate as the king's level rises
+    ctx.fillStyle='#e9bd48';ctx.fillRect(p.x-7*z,p.y-31*z+bob,14*z,3*z);
+    ctx.beginPath();ctx.moveTo(p.x-7*z,p.y-30*z+bob);ctx.lineTo(p.x-6*z,p.y-36*z+bob);ctx.lineTo(p.x-2*z,p.y-32*z+bob);ctx.lineTo(p.x+1*z,p.y-37*z+bob);ctx.lineTo(p.x+4*z,p.y-32*z+bob);ctx.lineTo(p.x+7*z,p.y-35*z+bob);ctx.lineTo(p.x+7*z,p.y-30*z+bob);ctx.closePath();ctx.fill();
+    if(state.level>1){ctx.fillStyle='#fff0a0';ctx.beginPath();ctx.arc(p.x,p.y-33*z+bob,1.5*z,0,Math.PI*2);ctx.fill();}
+    // Timed work progress appears over the king.
+    if(state.work){const w=34*z,ratio=Math.max(0,1-state.work.remaining/state.work.total);ctx.fillStyle='#15343b';ctx.fillRect(p.x-w/2,p.y-47*z,w,5*z);ctx.fillStyle='#f5d56a';ctx.fillRect(p.x-w/2,p.y-47*z,w*ratio,5*z);}
   }
   function nearbyObject(){
     let best=null,dist=Infinity;
@@ -220,60 +204,62 @@
   let lastActionSignature = '';
   function renderActions(){
     const o=nearbyObject();
-    if(!o){
-      if(lastActionSignature!=='none'){ui.actions.innerHTML='';ui.hint.textContent='Explore your island';state.actionKey='';lastActionSignature='none';}
+    if(state.work){
+      const left=Math.max(0,state.work.remaining).toFixed(1);
+      const sig='working:'+state.work.action+':'+Math.ceil(state.work.remaining*5);
+      if(sig!==lastActionSignature){lastActionSignature=sig;ui.actions.innerHTML='';const b=document.createElement('button');b.className='action-btn';b.textContent=`⏳ Working… ${left}s`;b.disabled=true;b.style.opacity='.8';ui.actions.appendChild(b);ui.hint.textContent='Stay nearby until the work is finished';}
       return;
     }
+    if(!o){if(lastActionSignature!=='none'){ui.actions.innerHTML='';ui.hint.textContent='Explore your island';state.actionKey='';lastActionSignature='none';}return;}
     const cropNow=state.crops.find(c=>c.x===o.x&&c.y===o.y);
-    const signature=[o.type, cropNow?cropNow.grown?'grown':'growing':'empty',state.seeds,state.coins,state.wood,state.fish].join(':');
-    if(signature===lastActionSignature)return;
-    lastActionSignature=signature;
-    ui.actions.innerHTML='';
-    const crop=cropNow;
+    const signature=[o.type,cropNow?cropNow.grown?'grown':'growing':'empty',state.seeds,state.coins,state.wood,state.fish,state.expansions.east,state.expansions.south].join(':');
+    if(signature===lastActionSignature)return;lastActionSignature=signature;ui.actions.innerHTML='';
     let actions=[];
-    if(o.type==='tree') actions=[['🪓 Chop wood','chop']];
-    if(o.type==='fish') actions=[['🐟 Catch fish','fish']];
-    if(o.type==='farm') actions=crop?(crop.grown?[['🌾 Harvest','harvest']]:[['🌱 Growing…','wait']]):state.seeds>0?[['🌱 Plant seed','plant']]:[['🌱 Buy seeds at seller','needseeds']];
-    if(o.type==='seller') actions=[['🪙 Sell resources','sell'],['🌱 Buy 3 seeds — 5 coins','buyseeds'],['🏝️ Expand island — 20 coins','expand']];
-    if(o.type==='rock') actions=[['🪨 Gather stone','stone']];
-    ui.hint.textContent=({tree:'A tree nearby',fish:'Fishing spot nearby',farm:crop?(crop.grown?'Your crops are ready!':'Your crops are growing'):'Farm plot nearby',seller:'Island trader nearby',rock:'A stone deposit nearby'})[o.type];
+    if(o.type==='tree')actions=[['🪓 Chop wood · 3 sec','chop']];
+    if(o.type==='fish')actions=[['🐟 Catch fish · 2 sec','fish']];
+    if(o.type==='farm')actions=cropNow?(cropNow.grown?[['🌾 Harvest · 2 sec','harvest']]:[['🌱 Growing…','wait']]):state.seeds>0?[['🌱 Plant seed · 1 sec','plant']]:[['🌱 Buy seeds at trader','needseeds']];
+    if(o.type==='seller')actions=[['🪙 Sell resources','sell'],['🌱 Buy 3 seeds — 5 coins','buyseeds']];
+    if(o.type==='rock')actions=[['🪨 Gather stone · 3 sec','stone']];
+    if(o.type==='eastGate')actions=state.expansions.east?[['🌉 Eastern island owned','owned']]:[['🏝️ Buy eastern island · 30 coins','buyEast']];
+    if(o.type==='southGate')actions=state.expansions.south?[['🌉 Southern island owned','owned']]:[['🏝️ Buy southern island · 45 coins','buySouth']];
+    ui.hint.textContent=({tree:'Tree nearby',fish:'Fishing spot nearby',farm:cropNow?(cropNow.grown?'Crops ready to harvest':'Crops are growing'):'Farm plot nearby',seller:'Island trader',rock:'Stone deposit',eastGate:state.expansions.east?'Path to the eastern island':'Eastern island purchase marker',southGate:state.expansions.south?'Path to the southern island':'Southern island purchase marker'})[o.type];
     state.actionKey=actions[0]?.[1]||'';
-    for(const [label,action] of actions){
-      const b=document.createElement('button');b.className='action-btn';b.textContent=label;
-      if(action==='wait'||(action==='buyseeds'&&state.coins<5)||(action==='expand'&&state.coins<20))b.style.opacity='.65';
-      b.addEventListener('click',()=>doAction(action,o));ui.actions.appendChild(b);
-    }
+    for(const [label,action] of actions){const b=document.createElement('button');b.className='action-btn';b.textContent=label;
+      if((action==='buyseeds'&&state.coins<5)||(action==='buyEast'&&state.coins<30)||(action==='buySouth'&&state.coins<45)||action==='owned')b.style.opacity='.65';
+      b.addEventListener('click',()=>doAction(action,o));ui.actions.appendChild(b);}
   }
   function doAction(action,o){
-    if(action==='chop'){state.wood+=2;o.used++;say('You collected 2 wood.');}
-    else if(action==='fish'){state.fish+=1;say('You caught a fish!');}
-    else if(action==='plant'){
-      if(state.seeds<=0)return say('You need seeds first.');
-      state.seeds--;state.crops.push({x:o.x,y:o.y,planted:Date.now(),grown:false});
-      say('Seed planted. Give it time to grow.');
-      setTimeout(()=>{const c=state.crops.find(c=>c.x===o.x&&c.y===o.y);if(c){c.grown=true;save();}},12000);
-    } else if(action==='harvest'){
-      const i=state.crops.findIndex(c=>c.x===o.x&&c.y===o.y&&c.grown);
-      if(i>=0){state.crops.splice(i,1);state.seeds+=2;say('Harvest complete: +2 seeds.');}
-    } else if(action==='sell'){
-      const earned=state.wood*3+state.fish*4+state.crops.length*0;
-      if(earned<=0)return say('Gather wood or fish before selling.');
+    if(state.work)return;
+    const timed={chop:3.2,fish:2.4,plant:1.2,harvest:1.8,stone:2.8};
+    if(timed[action]){state.work={action,target:{type:o.type,x:o.x,y:o.y},total:timed[action],remaining:timed[action]};state.player.action=action;lastActionSignature='';say(({chop:'Chopping wood…',fish:'Fishing…',plant:'Planting seed…',harvest:'Harvesting crops…',stone:'Gathering stone…'})[action]);renderActions();return;}
+    if(action==='sell'){
+      const earned=state.wood*3+state.fish*4;if(earned<=0)return say('Gather wood or fish before selling.');
       state.coins+=earned;state.wood=0;state.fish=0;say(`Sold your goods for ${earned} coins.`);
-    } else if(action==='buyseeds'){
-      if(state.coins<5)return say('You need 5 coins.');
-      state.coins-=5;state.seeds+=3;say('Bought 3 seeds.');
-    } else if(action==='expand'){
-      if(state.coins<20)return say('You need 20 coins to expand.');
-      const candidates=[];
-      for(const k of state.tiles){const [x,y]=k.split(',').map(Number);[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{if(!hasTile(x+dx,y+dy))candidates.push([x+dx,y+dy]);});}
-      if(!candidates.length)return say('Your island has expanded a lot!');
-      const [x,y]=candidates[Math.floor(Math.random()*candidates.length)];
-      setTile(x,y);state.coins-=20;state.level=Math.floor(state.tiles.size/5)+1;
-      say('New island tile added!'); 
-    } else if(action==='stone'){state.coins+=1;say('You gathered stone and traded it for 1 coin.');}
-    else if(action==='needseeds')say('Visit the trader to buy seeds.');
+    }else if(action==='buyseeds'){
+      if(state.coins<5)return say('You need 5 coins.');state.coins-=5;state.seeds+=3;say('Bought 3 seeds.');
+    }else if(action==='buyEast'){
+      if(state.coins<30)return say('You need 30 coins to buy the eastern island.');state.coins-=30;unlockIsland('east');return;
+    }else if(action==='buySouth'){
+      if(state.coins<45)return say('You need 45 coins to buy the southern island.');state.coins-=45;unlockIsland('south');return;
+    }else if(action==='needseeds')say('Visit the trader to buy seeds.');
     else if(action==='wait')say('The crop is still growing.');
-    updateUI();save();renderActions();
+    else if(action==='owned')say('This island is already yours.');
+    updateUI();save();lastActionSignature='';renderActions();
+  }
+  function finishWork(){
+    const w=state.work;if(!w)return;const o=state.objects.find(v=>v.type===w.target.type&&v.x===w.target.x&&v.y===w.target.y);
+    state.work=null;state.player.action='';
+    if(!o){say('Work cancelled.');return;}
+    if(w.action==='chop'){state.wood+=2;o.used++;say('Chopping complete: +2 wood.');}
+    else if(w.action==='fish'){state.fish+=1;say('Fishing complete: +1 fish.');}
+    else if(w.action==='plant'){
+      if(state.seeds<=0){say('You need seeds first.');return;}
+      state.seeds--;state.crops.push({x:o.x,y:o.y,planted:Date.now(),grown:false});say('Seed planted. It will grow with time.');
+      setTimeout(()=>{const c=state.crops.find(c=>c.x===o.x&&c.y===o.y);if(c){c.grown=true;save();lastActionSignature='';}},12000);
+    }else if(w.action==='harvest'){
+      const i=state.crops.findIndex(c=>c.x===o.x&&c.y===o.y&&c.grown);if(i>=0){state.crops.splice(i,1);state.seeds+=2;say('Harvest complete: +2 seeds.');}else say('The crop is not ready.');
+    }else if(w.action==='stone'){state.coins+=1;say('Stone gathered and traded for 1 coin.');}
+    updateUI();save();lastActionSignature='';renderActions();
   }
   function draw(t){
     drawOcean(t);
@@ -281,7 +267,8 @@
     for(const k of state.tiles){const [x,y]=k.split(',').map(Number);visible.push([x,y]);}
     visible.sort((a,b)=>a[1]-b[1]);
     visible.forEach(([x,y])=>drawTile(x,y));
-    state.objects.forEach(o=>{if(hasTile(Math.round(o.x/TILE),Math.round(o.y/TILE)))drawObject(o,t);});
+    for(const k of state.bridges){const [x,y]=k.split(',').map(Number);drawBridge(x,y,t);}
+    state.objects.forEach(o=>{if(isWalkable(Math.round(o.x/TILE),Math.round(o.y/TILE)))drawObject(o,t);});
     drawPlayer(t);
   }
   function update(dt,t){
@@ -293,10 +280,15 @@
     if(mag>.08){state.player.x+=x*speed;state.player.y+=y*speed;state.player.dir=Math.atan2(y,x);state.player.walk+=dt*10;}
     // Keep the king on owned land. Movement remains smooth, but he cannot wander into the sea.
     const tx=Math.round(state.player.x/TILE),ty=Math.round(state.player.y/TILE);
-    if(!hasTile(tx,ty)){
+    if(!isWalkable(tx,ty)){
       const dx=state.player.x,dy=state.player.y;
       const closest=[...state.tiles].map(k=>k.split(',').map(Number)).sort((a,b)=>Math.hypot(dx-a[0]*TILE,dy-a[1]*TILE)-Math.hypot(dx-b[0]*TILE,dy-b[1]*TILE))[0];
       if(closest){state.player.x+=(closest[0]*TILE-state.player.x)*Math.min(1,dt*8);state.player.y+=(closest[1]*TILE-state.player.y)*Math.min(1,dt*8);}
+    }
+    if(state.work){
+      const target=state.work.target;
+      if(Math.hypot(state.player.x-target.x,state.player.y-target.y)>78){state.work=null;state.player.action='';say('Work cancelled because you moved away.');lastActionSignature='';}
+      else {state.work.remaining-=dt;if(state.work.remaining<=0)finishWork();}
     }
     state.camera.x+=(state.player.x-state.camera.x)*Math.min(1,dt*5);
     state.camera.y+=(state.player.y-state.camera.y)*Math.min(1,dt*5);

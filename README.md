@@ -1,20 +1,19 @@
-# The Fallen
-
-A mobile-friendly browser game prototype about a fallen king rebuilding a tiny island.
+# The Fallen — upgraded prototype
 
 ## Files
-- `index.html` — game page and interface
-- `style.css` — responsive interface and mobile controls
-- `game.js` — canvas graphics, directional player movement and walk-cycle animation, gathering, farming, selling, expansion and local save
+- `index.html` — game page and HUD
+- `style.css` — responsive mobile interface
+- `game.js` — world, controls, animations, work timers, island purchases, and saving
 
-## Run
-Upload all files into the root of your GitHub repository. Enable GitHub Pages in Settings → Pages, then open the Pages URL.
+## New in this version
+- A more detailed, animated king with walking movement, work motion, and a crown.
+- Wood chopping, fishing, planting, harvesting, and stone gathering take time. A progress bar appears above the king; moving away cancels the task.
+- Island expansion is no longer random and is no longer sold by the trader. Each fixed island has its own purchase marker and price.
+- The eastern and southern islands are separate land groups connected to the starter island by wooden bridges.
+- Existing mobile joystick, contextual action buttons, zoom controls, resource trading, crop growth, and browser saving are retained.
 
-## Controls
-- Mobile: use the on-screen joystick.
-- Desktop: WASD or arrow keys.
-- Walk close to objects to reveal relevant interaction buttons.
-- Use + / − to zoom and ? for help.
+## Run locally or on GitHub Pages
+Keep all four files in the same folder/repository. Open `index.html` in a browser or enable GitHub Pages for the repository.
 
-## Notes
-This prototype draws its graphics in Canvas, so no external image or sprite files are required. Player movement has an articulated procedural walk cycle rather than a separate sprite-sheet animation. Progress is saved in local storage on the current browser/device. Clearing browser site data can erase the save.
+## Important testing note
+The JavaScript syntax was checked with Node.js. A full live browser/device playtest has not been performed yet.
