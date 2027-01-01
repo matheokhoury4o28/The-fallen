@@ -15,15 +15,18 @@ h1{font-size:17px;margin:0}.small{font-size:11px;opacity:.75}.stats{display:flex
 #zoom{position:absolute;right:9px;top:9px;display:flex;flex-direction:column;gap:5px}
 button{font:inherit;font-weight:750;border:0;border-radius:10px;padding:9px 11px;background:var(--paper);color:var(--ink);box-shadow:0 2px 0 #b7a47a;cursor:pointer;white-space:nowrap}
 button:active{transform:translateY(1px);box-shadow:0 1px 0 #b7a47a}
-#bottom{background:var(--paper);border-top:3px solid #ad8235;padding:7px;display:flex;flex-direction:column;gap:6px}
-#selected{font-size:12px;min-height:16px}#actions{display:flex;gap:6px;overflow-x:auto;padding:2px 1px 5px}#actions button{font-size:12px;padding:9px}
+#bottom{background:var(--paper);border-top:2px solid #ad8235;padding:5px 9px;display:flex;flex-direction:column;gap:2px;min-height:30px}
+#selected{font-size:11px;min-height:16px}
+#contextActions{position:absolute;right:10px;bottom:12px;z-index:6;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:min(66%,330px);pointer-events:none}
+#contextActions button{pointer-events:auto;font-size:12px;padding:9px 11px;background:#fff7dfed;border:1px solid #b69b5e;box-shadow:0 3px 0 #7c693f}
+#contextActions button.primary{background:#e7bc52}
+#contextHint{width:100%;text-align:right;color:#fff;background:#17352bd9;border-radius:8px;padding:5px 8px;font-size:11px;text-shadow:0 1px #000}
 .primary{background:#e7bc52}
 #toast{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:#182a28;color:white;border-radius:10px;padding:8px 12px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;text-align:center}#toast.show{opacity:1}
 #joystick{position:absolute;left:14px;bottom:14px;width:112px;height:112px;border-radius:50%;background:#173b35aa;border:2px solid #f7f1ddbb;touch-action:none;display:grid;place-items:center;z-index:5;user-select:none}
 #joy-knob{pointer-events:none;width:44px;height:44px;border-radius:50%;background:#f7f1ddde;border:2px solid #ad8235;box-shadow:0 2px 6px #0005;transform:translate(0,0)}
 #bottom{padding-bottom:7px}
-#actions #gather{display:none}
-@media(max-width:600px){#quest{max-width:62%;font-size:11px}#bottom{gap:3px}#selected{font-size:11px}#joystick{width:104px;height:104px;left:10px;bottom:10px}}
+@media(max-width:600px){#quest{max-width:62%;font-size:11px}#bottom{gap:3px}#selected{font-size:10px}#joystick{width:104px;height:104px;left:10px;bottom:10px}#contextActions{right:8px;bottom:8px;max-width:64%;gap:5px}#contextActions button{font-size:11px;padding:8px 9px}}
 @media(min-width:700px){h1{font-size:20px}#bottom{padding:10px 14px}}
 </style>
 </head>
@@ -44,25 +47,14 @@ button:active{transform:translateY(1px);box-shadow:0 1px 0 #b7a47a}
  <canvas id="world"></canvas>
  <div id="quest">Move with the joystick or arrow keys/WASD. Get close to trees, crops, fruit trees, or fish traps to gather automatically. Visit the seller to sell goods.</div>
  <div id="zoom"><button id="zin">＋ Zoom</button><button id="zout">－ Zoom</button><button id="resetView">⌖ Reset</button></div>
- <div id="toast"></div><div id="joystick" aria-label="Movement joystick"><div id="joy-knob"></div></div>
+ <div id="toast"></div><div id="contextActions" aria-live="polite"></div><div id="joystick" aria-label="Movement joystick"><div id="joy-knob"></div></div>
 </div>
-<div id="bottom">
- <div id="selected">Select a tile to begin.</div>
- <div id="actions">
-  
-  <button id="plant">🌱 Plant seeds (2 coins)</button>
-  <button id="trap">🪤 Build fish trap (5 wood)</button>
-  <button id="sell">🧺 Sell goods (at seller)</button>
-  <button id="expand">🧱 Expand island (8 coins)</button>
-  <button id="fruitTree">🍎 Plant fruit tree (6 coins)</button>
-  <button id="wait">⏳ Wait 1 day</button>
- </div>
-</div>
+<div id="bottom"><div id="selected">Explore the island. Useful actions appear when you get close.</div></div>
 </div>
 <script>
 (()=>{
 const canvas=document.getElementById('world'),ctx=canvas.getContext('2d'),TILE=48;
-let zoom=1,camX=0,camY=0,selected=null,toastTimer;
+let zoom=1,camX=0,camY=0,selected=null,toastTimer,sceneTime=0;
 const s={coins:12,wood:0,fish:0,crops:0,fruit:0,level:1,xp:0,day:1};
 const tiles=new Map(),key=(x,y)=>`${x},${y}`,get=(x,y)=>tiles.get(key(x,y));
 function put(x,y,type,more={}){tiles.set(key(x,y),{x,y,type,unlocked:true,growth:0,trap:false,...more})}
@@ -70,47 +62,86 @@ function put(x,y,type,more={}){tiles.set(key(x,y),{x,y,type,unlocked:true,growth
 [0,0,'grass'],[1,0,'grass'],[2,0,'tree'],[-1,0,'sand'],[0,1,'grass'],[1,1,'farm'],[2,1,'grass'],[-1,1,'grass'],[-2,0,'sand'],[-2,1,'water'],[-1,2,'grass'],[0,2,'grass'],[1,2,'tree'],[2,2,'sand'],[0,-1,'grass'],[1,-1,'tree'],[-1,-1,'grass'],[2,-1,'sand'],[-2,-1,'seller'],[-2,2,'water'],[-2,3,'water']
 ].forEach(a=>put(...a));
 let king={x:0,y:0};
-let moveVec={x:0,y:0},lastFrame=0,autoTimer=0;const joystick=document.getElementById('joystick'),joyKnob=document.getElementById('joy-knob');let joyPointer=null;const keysDown=new Set();
+let moveVec={x:0,y:0},lastFrame=0,autoTimer=0,walkTime=0,walking=false,chopAction=null;const joystick=document.getElementById('joystick'),joyKnob=document.getElementById('joy-knob');let joyPointer=null;const keysDown=new Set();
 function resize(){const d=Math.min(devicePixelRatio||1,2);canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d;ctx.setTransform(d,0,0,d,0,0);draw()}
 window.addEventListener('resize',resize);
 function pos(x,y){return{x:canvas.clientWidth/2+camX+(x-y)*TILE*zoom/2,y:canvas.clientHeight/2+camY+(x+y)*TILE*zoom/4}}
 function diamond(x,y,color,stroke='#22483c'){const p=pos(x,y),w=TILE*zoom/2,h=TILE*zoom/4;ctx.beginPath();ctx.moveTo(p.x,p.y-h);ctx.lineTo(p.x+w,p.y);ctx.lineTo(p.x,p.y+h);ctx.lineTo(p.x-w,p.y);ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}
 function draw(){
- const w=canvas.clientWidth,h=canvas.clientHeight;ctx.clearRect(0,0,w,h);ctx.fillStyle='#2c7890';ctx.fillRect(0,0,w,h);
- for(let y=18;y<h;y+=46)for(let x=20+(Math.floor(y/46)%2)*17;x<w;x+=70){ctx.strokeStyle='#ffffff19';ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+8,y-3,x+16,y);ctx.stroke()}
+ const w=canvas.clientWidth,h=canvas.clientHeight;ctx.clearRect(0,0,w,h);
+ const sea=ctx.createLinearGradient(0,0,w,h);sea.addColorStop(0,'#1e6680');sea.addColorStop(.55,'#2b8797');sea.addColorStop(1,'#17495d');ctx.fillStyle=sea;ctx.fillRect(0,0,w,h);
+ // Slow, gently moving sea glints.
+ for(let y=14;y<h;y+=42)for(let x=14+(Math.floor(y/42)%2)*19;x<w;x+=68){const drift=Math.sin(sceneTime*1.3+x*.03+y*.02)*4;ctx.strokeStyle='#d6f6e933';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x+drift,y);ctx.quadraticCurveTo(x+8+drift,y-3,x+17+drift,y);ctx.stroke()}
  const colors={grass:'#79b95b',sand:'#e7d18a',tree:'#79b95b',farm:'#a8bd63',water:'#2c7890',fruitTree:'#78b757',rock:'#9b9e98',seller:'#d8a63d'};
  [...tiles.values()].filter(t=>t.unlocked).sort((a,b)=>a.x+a.y-b.x-b.y).forEach(t=>{
-  diamond(t.x,t.y,colors[t.type]||colors.grass);const p=pos(t.x,t.y),z=zoom;
+  const p=pos(t.x,t.y),z=zoom;
+  // Soft island-edge shadow and layered grass/sand tile surface.
+  ctx.save();ctx.globalAlpha=.22;diamond(t.x,t.y+0.12,'#102f2a','#102f2a');ctx.restore();
+  diamond(t.x,t.y,colors[t.type]||colors.grass);
+  if(t.type==='grass'||t.type==='farm'||t.type==='sand'){
+   const seed=Math.abs((t.x*73+t.y*131+997)%11);ctx.fillStyle=t.type==='sand'?'#b99a59':(seed%3===0?'#4d994d':'#d0e68a');
+   if(t.type!=='farm'){
+    for(let i=0;i<3;i++){const dx=((seed*7+i*13)%25-12)*z,dy=((seed*5+i*9)%9-4)*z;ctx.beginPath();ctx.ellipse(p.x+dx,p.y+dy,1.5*z,2.8*z,-.5,0,Math.PI*2);ctx.fill()}
+    if(seed%4===0&&t.type==='grass'){ctx.fillStyle='#f6d36d';ctx.beginPath();ctx.arc(p.x+7*z,p.y-4*z,1.7*z,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff0c2';ctx.beginPath();ctx.arc(p.x+7*z,p.y-4*z,0.8*z,0,Math.PI*2);ctx.fill()}
+    if(seed%5===0&&t.type==='grass'){ctx.fillStyle='#8d9690';ctx.beginPath();ctx.ellipse(p.x-8*z,p.y+2*z,2.5*z,1.6*z,-.3,0,Math.PI*2);ctx.fill()}
+   }
+  }
+  if(t.type==='stump'){ctx.fillStyle='#765034';ctx.fillRect(p.x-5*z,p.y-5*z,10*z,7*z);ctx.strokeStyle='#d6b07b';ctx.lineWidth=1.5*z;ctx.beginPath();ctx.ellipse(p.x,p.y-5*z,5*z,2*z,0,0,Math.PI*2);ctx.stroke();}
   if(t.type==='tree'||t.type==='fruitTree'){
+   ctx.fillStyle='#173b32';ctx.beginPath();ctx.ellipse(p.x+2*z,p.y+2*z,11*z,4*z,0,0,Math.PI*2);ctx.fill();
    ctx.fillStyle='#765034';ctx.fillRect(p.x-3*z,p.y-8*z,6*z,15*z);
-   ctx.fillStyle=t.type==='fruitTree'?'#287744':'#2f8048';ctx.beginPath();ctx.arc(p.x,p.y-14*z,11*z,0,Math.PI*2);ctx.fill();
-   ctx.fillStyle='#55a94f';ctx.beginPath();ctx.arc(p.x-5*z,p.y-17*z,6*z,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#287044';ctx.beginPath();ctx.arc(p.x+1*z,p.y-14*z,11*z,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle=t.type==='fruitTree'?'#32914c':'#398d49';ctx.beginPath();ctx.arc(p.x-5*z,p.y-17*z,7*z,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#62b85b';ctx.beginPath();ctx.arc(p.x+5*z,p.y-19*z,6*z,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#75c968';ctx.beginPath();ctx.arc(p.x-2*z,p.y-23*z,4*z,0,Math.PI*2);ctx.fill();
    if(t.type==='fruitTree'){ctx.fillStyle='#e04b3e';for(const [dx,dy] of [[-5,-14],[4,-12],[1,-19]]){ctx.beginPath();ctx.arc(p.x+dx*z,p.y+dy*z,2.5*z,0,Math.PI*2);ctx.fill()}}
   }
   if(t.type==='farm'){ctx.strokeStyle='#856b3d';ctx.lineWidth=2*z;for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(p.x-12*z,p.y+i*3*z);ctx.lineTo(p.x+12*z,p.y+i*3*z);ctx.stroke()}if(t.growth){ctx.fillStyle=t.growth>=3?'#e4b63d':'#39894b';for(let i=-1;i<=1;i++){ctx.beginPath();ctx.arc(p.x+i*7*z,p.y-5*z,3*z,0,7);ctx.fill()}}}
-  if(t.type==='water'&&t.trap){ctx.font=`${14*z}px sans-serif`;ctx.fillText('🪤',p.x-7*z,p.y+4*z)}
+  if(t.type==='water'){
+   const wave=Math.sin(sceneTime*2+t.x*1.7+t.y)*2*z;ctx.strokeStyle='#b9edf0a8';ctx.lineWidth=1.2*z;ctx.beginPath();ctx.moveTo(p.x-9*z,p.y-2*z+wave);ctx.quadraticCurveTo(p.x-3*z,p.y-4*z+wave,p.x+3*z,p.y-2*z+wave);ctx.stroke();
+   if(t.trap){ctx.font=`${14*z}px sans-serif`;ctx.fillText('🪤',p.x-7*z,p.y+4*z)}
+  }
   if(t.type==='seller'){ctx.font=`bold ${12*z}px sans-serif`;ctx.fillText('🧺',p.x-7*z,p.y-3*z);ctx.font=`${8*z}px sans-serif`;ctx.fillText('SELLER',p.x-14*z,p.y+10*z)}
   if(selected===t){const q=pos(t.x,t.y);ctx.strokeStyle='#ffdf58';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(q.x,q.y-TILE*z/4);ctx.lineTo(q.x+TILE*z/2,q.y);ctx.lineTo(q.x,q.y+TILE*z/4);ctx.lineTo(q.x-TILE*z/2,q.y);ctx.closePath();ctx.stroke()}
  });
+ if(chopAction){const t=chopAction.tile,pb=pos(t.x,t.y),bw=34*zoom,progress=Math.min(1,chopAction.elapsed/chopAction.duration);ctx.fillStyle='#1a2d27';ctx.fillRect(pb.x-bw/2,pb.y-39*zoom,bw,5*zoom);ctx.fillStyle='#f2c94c';ctx.fillRect(pb.x-bw/2,pb.y-39*zoom,bw*progress,5*zoom);}
  // Character body evolves with level. All versions are shirtless and wear shorts.
  const p=pos(king.x,king.y),z=zoom;
+ ctx.fillStyle='#153d32aa';ctx.beginPath();ctx.ellipse(p.x,p.y+5*z,10*z,4*z,0,0,Math.PI*2);ctx.fill();
  const muscle=Math.min(1,(s.level-1)/7),shoulder=(8+muscle*4)*z,waist=(5+muscle*1.5)*z,bodyH=14*z;
- // legs and shorts
+ const stride=walking?Math.sin(walkTime*11)*3.5*z:0;
+ // Animated legs while walking
  ctx.lineCap='round';ctx.strokeStyle='#e7b28b';ctx.lineWidth=(3.2+muscle*.8)*z;
- ctx.beginPath();ctx.moveTo(p.x-3*z,p.y-1*z);ctx.lineTo(p.x-5*z,p.y+8*z);ctx.moveTo(p.x+3*z,p.y-1*z);ctx.lineTo(p.x+5*z,p.y+8*z);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(p.x-3*z,p.y-1*z);ctx.lineTo(p.x-5*z-stride,p.y+8*z);ctx.moveTo(p.x+3*z,p.y-1*z);ctx.lineTo(p.x+5*z+stride,p.y+8*z);ctx.stroke();
  ctx.fillStyle='#9d2638';ctx.fillRect(p.x-6*z,p.y-7*z,12*z,7*z);
+ // Short royal cape, visible behind the body.
+ ctx.fillStyle='#7e2035';ctx.beginPath();ctx.moveTo(p.x-shoulder*.72,p.y-20*z);ctx.lineTo(p.x-shoulder*.95,p.y-5*z);ctx.lineTo(p.x+shoulder*.5,p.y-7*z);ctx.lineTo(p.x+shoulder*.48,p.y-20*z);ctx.closePath();ctx.fill();
  // torso: grows broader as levels rise
  ctx.fillStyle='#e7b28b';ctx.beginPath();ctx.moveTo(p.x-shoulder,p.y-20*z);ctx.lineTo(p.x-shoulder*.78,p.y-7*z);ctx.lineTo(p.x-waist,p.y-5*z);ctx.lineTo(p.x+waist,p.y-5*z);ctx.lineTo(p.x+shoulder*.78,p.y-7*z);ctx.lineTo(p.x+shoulder,p.y-20*z);ctx.closePath();ctx.fill();
  // arms
- ctx.lineWidth=(3+muscle*1.5)*z;ctx.beginPath();ctx.moveTo(p.x-shoulder,p.y-19*z);ctx.lineTo(p.x-shoulder-2*z,p.y-8*z);ctx.moveTo(p.x+shoulder,p.y-19*z);ctx.lineTo(p.x+shoulder+2*z,p.y-8*z);ctx.stroke();
+ ctx.lineWidth=(3+muscle*1.5)*z;ctx.beginPath();ctx.moveTo(p.x-shoulder,p.y-19*z);ctx.lineTo(p.x-shoulder-2*z-stride*.35,p.y-8*z);
+ const chopping=!!chopAction, swing=chopping?Math.sin(chopAction.elapsed*11):0;
+ ctx.moveTo(p.x+shoulder,p.y-19*z);ctx.lineTo(p.x+shoulder+(chopping?(-3+swing*5):2+stride*.35)*z,p.y+(chopping?(-11+Math.abs(swing)*2):-8)*z);ctx.stroke();
+ if(chopping){const ax=p.x+shoulder+(-3+swing*5)*z, ay=p.y+(-11+Math.abs(swing)*2)*z;ctx.strokeStyle='#765034';ctx.lineWidth=2*z;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax+4*z,ay-8*z);ctx.stroke();ctx.fillStyle='#aeb8bf';ctx.beginPath();ctx.moveTo(ax+1*z,ay-9*z);ctx.lineTo(ax+8*z,ay-11*z);ctx.lineTo(ax+8*z,ay-6*z);ctx.closePath();ctx.fill();ctx.strokeStyle='#e7b28b';}
  // head and hair
  ctx.fillStyle='#e7b28b';ctx.beginPath();ctx.arc(p.x,p.y-25*z,5.5*z,0,Math.PI*2);ctx.fill();ctx.fillStyle='#3d2923';ctx.beginPath();ctx.arc(p.x,p.y-28*z,6*z,Math.PI,Math.PI*2);ctx.fill();ctx.fillRect(p.x-6*z,p.y-29*z,12*z,4*z);
- if(s.level>=5){ctx.fillStyle='#f1c542';ctx.beginPath();ctx.moveTo(p.x-5*z,p.y-32*z);ctx.lineTo(p.x-4*z,p.y-37*z);ctx.lineTo(p.x,p.y-33*z);ctx.lineTo(p.x+4*z,p.y-37*z);ctx.lineTo(p.x+5*z,p.y-32*z);ctx.closePath();ctx.fill()}
+ ctx.fillStyle='#f1c542';ctx.fillRect(p.x-5*z,p.y-33*z,10*z,2*z);ctx.beginPath();ctx.moveTo(p.x-5*z,p.y-32*z);ctx.lineTo(p.x-4*z,p.y-37*z);ctx.lineTo(p.x-1*z,p.y-33*z);ctx.lineTo(p.x+1*z,p.y-37*z);ctx.lineTo(p.x+4*z,p.y-33*z);ctx.lineTo(p.x+5*z,p.y-36*z);ctx.lineTo(p.x+5*z,p.y-32*z);ctx.closePath();ctx.fill();ctx.fillStyle='#33231d';ctx.beginPath();ctx.arc(p.x-2*z,p.y-25*z,.7*z,0,Math.PI*2);ctx.arc(p.x+2*z,p.y-25*z,.7*z,0,Math.PI*2);ctx.fill()
  ctx.fillStyle='#fff';ctx.font=`bold ${11*z}px system-ui`;ctx.textAlign='center';ctx.fillText('Lv.'+s.level,p.x,p.y+20*z);ctx.textAlign='start';
 }
 function stats(){['coins','wood','fish','crops','fruit','level'].forEach(k=>document.getElementById(k).textContent=s[k])}
 function say(msg){const e=document.getElementById('toast');e.textContent=msg;e.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.classList.remove('show'),2200)}
-function info(){document.getElementById('selected').textContent=selected?`Selected: ${selected.type} tile (${selected.x}, ${selected.y})${selected.growth?` · crop growth ${selected.growth}/3`:''}`:'Select a tile to begin.'}
+function info(){document.getElementById('selected').textContent=selected?`Selected: ${selected.type} tile (${selected.x}, ${selected.y})${selected.type==='farm'?` · crop growth ${selected.growth}/3`:''}`:'Explore the island. Actions appear when you get close.';updateContextActions()}
+function addAction(label,fn,primary=false){const b=document.createElement('button');b.textContent=label;if(primary)b.className='primary';b.onclick=fn;document.getElementById('contextActions').appendChild(b)}
+function waitOneDay(){s.day++;for(const t of tiles.values()){if(t.type==='farm'&&t.growth>0&&t.growth<3)t.growth++;if(t.type==='stump'&&t.regrowDay<=s.day){t.type='tree';delete t.regrowDay}}if(Math.random()<0.35){const spots=[...tiles.values()].filter(t=>t.unlocked&&t.type==='grass'&&Math.hypot(t.x-king.x,t.y-king.y)>1.4);if(spots.length){const t=spots[Math.floor(Math.random()*spots.length)];t.type='tree'}}stats();info();draw();say(`Day ${s.day}. Crops grew; the island keeps recovering.`)}
+function updateContextActions(){const panel=document.getElementById('contextActions');if(!panel)return;panel.innerHTML='';const near=[];for(const t of tiles.values()){if(!t.unlocked)continue;const d=Math.hypot(t.x-king.x,t.y-king.y);if(d<1.05)near.push({t,d})}near.sort((a,b)=>a.d-b.d);const n=near[0]?.t;let shown=false;
+ if(n){if(n.type==='tree'){addAction('🪓 Chop tree',()=>startChop(n),true);shown=true}
+ else if(n.type==='fruitTree'){addAction('🍎 Pick fruit',()=>{s.fruit+=2;gainXP(1);stats();say('Collected 2 fruit.');draw();updateContextActions()},true);shown=true}
+ else if(n.type==='farm'){if(n.growth>=3)addAction('🌾 Harvest',()=>{s.crops+=3;n.growth=0;gainXP(2);stats();say('Harvested 3 crops.');draw();updateContextActions()},true);else if(!n.growth)addAction('🌱 Plant seeds · 2 coins',()=>plantOn(n));else panel.innerHTML='<div id="contextHint">Crops growing · wait a day</div>';shown=true}
+ else if(n.type==='water'){if(n.trap)addAction('🐟 Collect fish',()=>{s.fish+=2;gainXP(1);stats();say('Collected 2 fish.');draw();updateContextActions()},true);else addAction('🪤 Build trap · 5 wood',()=>trapOn(n));shown=true}
+ else if(n.type==='seller'){addAction('🧺 Sell goods',()=>sellGoods(),true);shown=true}
+ else if(n.type==='grass'){addAction('🌱 Plant seeds · 2 coins',()=>plantOn(n));addAction('🍎 Plant fruit tree · 6 coins',()=>fruitTreeOn(n));shown=true}}
+ if(selected){const hasSpace=[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>!get(selected.x+dx,selected.y+dy));if(hasSpace&&selected.type!=='water'&&selected.type!=='seller'&&s.coins>=8){addAction('🧱 Expand · 8 coins',expandIsland);shown=true}}
+ if(!shown){panel.innerHTML='';panel.insertAdjacentHTML('beforeend','<div id="contextHint">Move near a resource for an action</div>');addAction('⏳ Wait 1 day',waitOneDay)}}
 function gainXP(n){s.xp+=n;const need=s.level*5;if(s.xp>=need){s.xp-=need;s.level++;say(`Level up! Level ${s.level}. The king looks stronger!`)}stats()}
 function hit(px,py){let best=null,bd=999;for(const t of tiles.values()){if(!t.unlocked)continue;const p=pos(t.x,t.y),d=Math.abs(px-p.x)/(TILE*zoom*.52)+Math.abs(py-p.y)/(TILE*zoom*.28);if(d<1.12&&d<bd){best=t;bd=d}}return best}
 canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&e.isPrimary===false)return;canvas._start={id:e.pointerId,x:e.clientX,y:e.clientY,cx:camX,cy:camY,moved:false};try{canvas.setPointerCapture(e.pointerId)}catch(_){} });
@@ -135,25 +166,25 @@ window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','Arr
 window.addEventListener('keyup',e=>keysDown.delete(e.key));
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.55,Math.min(1.8,zoom+(e.deltaY<0?.1:-.1)));draw()},{passive:false});
 document.getElementById('zin').onclick=()=>{zoom=Math.min(1.8,zoom+.15);draw()};document.getElementById('zout').onclick=()=>{zoom=Math.max(.55,zoom-.15);draw()};document.getElementById('resetView').onclick=()=>{zoom=1;camX=camY=0;draw()};
+function plantOn(tile){if(!tile||!['grass','farm'].includes(tile.type))return say('Seeds need grass or a farm plot.');if(tile.growth)return say('Something is already growing here.');if(s.coins<2)return say('You need 2 coins for seeds.');s.coins-=2;tile.type='farm';tile.growth=1;stats();gainXP(1);say('Seeds planted! Wait a few days.');draw();info()}
+function trapOn(tile){if(!tile||tile.type!=='water')return say('Choose a water tile.');if(tile.trap)return say('There is already a trap here.');if(s.wood<5)return say('You need 5 wood.');s.wood-=5;tile.trap=true;stats();gainXP(2);say('Fish trap built!');draw();info()}
+function fruitTreeOn(tile){if(!tile||tile.type!=='grass')return say('Choose an empty grass tile.');if(s.coins<6)return say('You need 6 coins.');s.coins-=6;tile.type='fruitTree';stats();gainXP(1);say('Fruit tree planted!');draw();info()}
+function expandIsland(){if(!selected)return say('Select an island-edge tile first.');const choices=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:selected.x+dx,y:selected.y+dy})).filter(p=>!get(p.x,p.y));if(!choices.length)return say('No empty tile beside this spot. Select another edge tile.');if(s.coins<8)return say('You need 8 coins to expand.');s.coins-=8;const p=choices[0],r=Math.random();put(p.x,p.y,r<.18?'tree':r<.29?'sand':'grass');selected=get(p.x,p.y);stats();gainXP(2);info();draw();say('Island expanded by one tile!')}
 const gatherButton=document.getElementById('gather');if(gatherButton)gatherButton.onclick=()=>{
  if(!selected)return say('Select a tile first.');
- if(selected.type==='tree'){selected.type='grass';s.wood+=3;gainXP(2);say('Collected 3 wood.')}
+ if(selected.type==='tree'){startChop(selected)}
  else if(selected.type==='fruitTree'){s.fruit+=2;gainXP(1);say('Collected 2 fruit.')}
  else if(selected.type==='farm'){if(selected.growth>=3){s.crops+=3;selected.growth=0;gainXP(2);say('Harvested 3 crops.')}else say('Not ready yet. Plant seeds and wait a few days.')}
  else if(selected.type==='water'){if(selected.trap){s.fish+=2;gainXP(1);say('Collected 2 fish.')}else say('Build a fish trap on this water tile first.')}
  else say('Nothing to gather here yet.');
  stats();info();draw()
 };
-document.getElementById('plant').onclick=()=>{if(!selected)return say('Select a grass or farm tile.');if(!['grass','farm'].includes(selected.type))return say('Seeds need grass or a farm plot.');if(selected.growth)return say('Something is already growing here.');if(s.coins<2)return say('You need 2 coins for seeds.');s.coins-=2;selected.type='farm';selected.growth=1;stats();gainXP(1);say('Seeds planted! Wait a few days.');draw();info()};
-document.getElementById('trap').onclick=()=>{if(!selected||selected.type!=='water')return say('Select a water tile to build a trap.');if(selected.trap)return say('There is already a trap here.');if(s.wood<5)return say('You need 5 wood.');s.wood-=5;selected.trap=true;stats();gainXP(2);say('Fish trap built!');draw()};
-document.getElementById('sell').onclick=()=>{const near=[...tiles.values()].some(t=>t.type==='seller'&&Math.hypot(t.x-king.x,t.y-king.y)<0.9);if(!near)return say('Walk close to the seller to sell goods.');const total=s.wood*2+s.fish*3+s.crops*2+s.fruit*3;if(!total)return say('Gather some goods before selling.');sellGoods()};
-document.getElementById('expand').onclick=()=>{if(!selected)return say('Select an island-edge tile first.');const choices=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:selected.x+dx,y:selected.y+dy})).filter(p=>!get(p.x,p.y));if(!choices.length)return say('No empty tile beside this spot. Select another edge tile.');if(s.coins<8)return say('You need 8 coins to expand.');s.coins-=8;const p=choices[0],r=Math.random();put(p.x,p.y,r<.18?'tree':r<.29?'sand':'grass');selected=get(p.x,p.y);stats();gainXP(2);info();draw();say('Island expanded by one tile!')};
-document.getElementById('fruitTree').onclick=()=>{if(!selected||selected.type!=='grass')return say('Select an empty grass tile for a fruit tree.');if(s.coins<6)return say('You need 6 coins.');s.coins-=6;selected.type='fruitTree';stats();gainXP(1);say('Fruit tree planted!');draw();info()};
-document.getElementById('wait').onclick=()=>{s.day++;for(const t of tiles.values())if(t.type==='farm'&&t.growth>0&&t.growth<3)t.growth++;stats();info();draw();say(`Day ${s.day}. Crops have grown.`)};
+// Actions are created contextually inside the game screen by updateContextActions().
 
-function sellGoods(){const total=s.wood*2+s.fish*3+s.crops*2+s.fruit*3;if(total>0){s.coins+=total;s.wood=s.fish=s.crops=s.fruit=0;stats();gainXP(2);say(`Sold your goods for ${total} coins.`)}}
-function autoInteract(){let nearest=null,dist=999;for(const t of tiles.values()){if(!t.unlocked)continue;const d=Math.hypot(t.x-king.x,t.y-king.y);if(d<dist){dist=d;nearest=t}}if(!nearest||dist>0.72)return; if(nearest.type==='tree'){nearest.type='grass';s.wood+=3;gainXP(2);say('Chopped tree automatically: +3 wood.');stats();draw()}else if(nearest.type==='fruitTree'){s.fruit+=2;gainXP(1);say('Picked fruit automatically: +2 fruit.');stats();draw()}else if(nearest.type==='farm'&&nearest.growth>=3){nearest.growth=0;s.crops+=3;gainXP(2);say('Harvested crops automatically: +3 crops.');stats();draw()}else if(nearest.type==='water'&&nearest.trap){s.fish+=2;gainXP(1);say('Collected fish automatically: +2 fish.');stats();draw()}else if(nearest.type==='seller'){sellGoods()}}
-function loop(ts){const dt=Math.min((ts-(lastFrame||ts))/1000,0.04);lastFrame=ts;let sx=moveVec.x,sy=moveVec.y;if(keysDown.has('ArrowLeft')||keysDown.has('a')||keysDown.has('A'))sx-=1;if(keysDown.has('ArrowRight')||keysDown.has('d')||keysDown.has('D'))sx+=1;if(keysDown.has('ArrowUp')||keysDown.has('w')||keysDown.has('W'))sy-=1;if(keysDown.has('ArrowDown')||keysDown.has('s')||keysDown.has('S'))sy+=1;const sl=Math.hypot(sx,sy);if(sl>1){sx/=sl;sy/=sl}if(sl>0.12){
+function sellGoods(){const total=s.wood*2+s.fish*3+s.crops*2+s.fruit*3;if(total>0){s.coins+=total;s.wood=s.fish=s.crops=s.fruit=0;stats();gainXP(2);say(`Sold your goods for ${total} coins.`)}else say('Gather some goods before selling.');updateContextActions()}
+function startChop(tile){if(chopAction)return;if(!tile||tile.type!=='tree')return;chopAction={tile,elapsed:0,duration:3};walking=false;say('Chopping tree...');draw()}
+function autoInteract(){if(chopAction)return;let nearest=null,dist=999;for(const t of tiles.values()){if(!t.unlocked)continue;const d=Math.hypot(t.x-king.x,t.y-king.y);if(d<dist){dist=d;nearest=t}}if(!nearest||dist>0.72)return;updateContextActions()}
+function loop(ts){const dt=Math.min((ts-(lastFrame||ts))/1000,0.04);lastFrame=ts;if(chopAction){chopAction.elapsed+=dt;if(chopAction.elapsed>=chopAction.duration){const t=chopAction.tile;if(t.type==='tree'){t.type='stump';t.regrowDay=s.day+2;s.wood+=3;gainXP(2);stats();say('Tree chopped! +3 wood. It may regrow after a few days.')}chopAction=null;draw()}else draw()}let sx=moveVec.x,sy=moveVec.y;if(keysDown.has('ArrowLeft')||keysDown.has('a')||keysDown.has('A'))sx-=1;if(keysDown.has('ArrowRight')||keysDown.has('d')||keysDown.has('D'))sx+=1;if(keysDown.has('ArrowUp')||keysDown.has('w')||keysDown.has('W'))sy-=1;if(keysDown.has('ArrowDown')||keysDown.has('s')||keysDown.has('S'))sy+=1;const sl=Math.hypot(sx,sy);if(sl>1){sx/=sl;sy/=sl}walking=sl>0.12&&!chopAction;if(walking)walkTime+=dt;if(sl>0.12&&!chopAction){
  /* Convert screen-space joystick input to isometric world axes without
     normalizing again; this keeps horizontal and vertical screen movement
     at the same apparent speed. */
@@ -166,9 +197,9 @@ function loop(ts){const dt=Math.min((ts-(lastFrame||ts))/1000,0.04);lastFrame=ts
   if(!t.unlocked||t.type==='water')continue;
   if(Math.max(Math.abs(t.x-nx),Math.abs(t.y-ny))<=0.72){onLand=true;break}
  }
- if(onLand){king.x=nx;king.y=ny;draw();autoTimer+=dt;if(autoTimer>0.3){autoTimer=0;autoInteract()}}
-}requestAnimationFrame(loop)}
-stats();resize();requestAnimationFrame(loop);
+ if(onLand){king.x=nx;king.y=ny;draw();autoTimer+=dt;if(autoTimer>0.3){autoTimer=0;autoInteract();updateContextActions()}}
+}if(!walking&&!chopAction)draw();if(Math.floor(ts/500)!==Math.floor((ts-dt*1000)/500))updateContextActions();requestAnimationFrame(loop)}
+stats();resize();info();requestAnimationFrame(loop);
 })();
 </script>
 </body></html>
