@@ -1,20 +1,20 @@
-# The Fallen King — Updated Prototype
+# The Fallen
 
-A small, phone-friendly island survival and expansion prototype.
+A small mobile-friendly browser game prototype about a fallen king rebuilding a tiny island.
+
+## Files
+- `index.html` — game page and interface
+- `style.css` — layout and mobile controls
+- `game.js` — world drawing, player movement/animation, gathering, farming, selling, expansion and local save
+
+## Run locally
+Open `index.html` in a browser. For GitHub Pages, upload all three files to the repository root and enable Pages from the repository's Settings.
 
 ## Controls
-- Move using the on-screen joystick or WASD/arrow keys.
-- Use the zoom buttons in the upper-right; drag the island to pan the view.
-- Contextual action buttons appear inside the game screen when the king is near something useful: chop a tree, plant/harvest crops, pick fruit, build/collect from a fish trap, or sell goods near the seller.
-- When there is no nearby resource interaction, the game offers the option to wait one day.
-- Select an island tile to see its status; island expansion is offered when a selected edge tile can expand.
+- Mobile: use the on-screen joystick.
+- Desktop: WASD or arrow keys.
+- Walk close to objects to reveal context-sensitive actions.
+- Use + / − to zoom and ? for the help panel.
 
-## Visual updates
-- Animated sea glints and water shimmer.
-- More detailed tile surfaces with grass, flowers, stones, sand, and tile shadows.
-- Improved tree foliage and fruit details.
-- King has a royal cape, crown, face details, walking animation, and a chopping animation with progress bar.
-- Chopped trees become stumps and may regrow after waiting a few in-game days.
-
-## Note
-This is a prototype. Test on your phone before replacing the version hosted on GitHub Pages. The files are prepared locally; they have not been uploaded to your GitHub repository.
+## Notes
+This is a starter prototype, not a finished commercial game. It uses procedural canvas graphics, so no separate image assets are required. The game saves progress in browser local storage on the current device/browser. Clearing browser site data can erase that save.
