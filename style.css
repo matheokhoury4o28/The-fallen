@@ -3,3 +3,26 @@
 #world-panel{position:absolute;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);width:min(390px,92vw);max-height:76vh;overflow:auto;padding:20px 16px 16px;background:#102c3af7;border:1px solid #ffffff55;border-radius:18px;box-shadow:0 12px 50px #0009;touch-action:pan-y}
 #world-panel[hidden]{display:none}#world-panel h2{margin:0 38px 12px 0;color:#f7d56b;font-size:19px}#panel-content{display:flex;flex-direction:column;gap:7px}.panel-action{text-align:left;width:100%;padding:11px 12px;font-size:13px}.panel-action:disabled{opacity:.55}.quest-row{font-size:13px;line-height:1.4;padding:8px 10px;margin:0;background:#ffffff0b;border-radius:9px;color:#e2f0ed}
 @media(max-width:520px){#world-tools{bottom:8px;gap:4px}#world-tools button{padding:8px 9px;font-size:11px}#action-area{bottom:65px}#joystick{bottom:16px;width:96px;height:96px}#stick{width:42px;height:42px}#message{bottom:170px}.stats{max-width:63%;gap:5px 8px;padding:7px;font-size:11px}}
+
+/* Warm fantasy-adventure finish for the HUD and touch controls. */
+.brand,.stats{background:linear-gradient(145deg,rgba(19,48,53,.94),rgba(7,26,36,.91));border:1px solid rgba(241,209,126,.42);box-shadow:0 5px 18px rgba(4,23,28,.36),inset 0 1px rgba(255,255,255,.09)}
+.crown{filter:drop-shadow(0 1px 4px rgba(246,198,70,.4));text-shadow:0 1px #684a20}
+.brand strong{color:#fff1c5;text-shadow:0 1px 2px #071b22}
+#hint{background:linear-gradient(135deg,rgba(15,48,53,.95),rgba(24,75,72,.92));border:1px solid rgba(245,216,142,.45);box-shadow:0 4px 14px rgba(0,0,0,.18);color:#fff4d4}
+.action-btn,.zoom,.small-btn,.close-btn,#world-tools button,.panel-action{background:linear-gradient(180deg,#2c6870,#17424d);border:1px solid rgba(247,215,133,.48);box-shadow:0 4px 0 rgba(5,25,31,.45),0 6px 16px rgba(0,0,0,.18);text-shadow:0 1px 1px rgba(0,0,0,.35)}
+.action-btn:active,#world-tools button:active,.panel-action:active{background:linear-gradient(180deg,#47877c,#20545a);transform:translateY(1px)}
+#message{background:linear-gradient(135deg,rgba(16,48,54,.97),rgba(29,76,71,.97));border:1px solid rgba(245,216,142,.55);box-shadow:0 8px 24px rgba(0,0,0,.25);color:#fff2cf}
+#help-panel,#world-panel{background:linear-gradient(145deg,rgba(20,54,59,.98),rgba(8,30,40,.98));border:1px solid rgba(245,216,142,.52)}
+#help-panel h2,#world-panel h2{color:#ffdc83;text-shadow:0 1px 2px #2a1e13}
+.quest-row{border:1px solid rgba(255,255,255,.06);background:linear-gradient(90deg,rgba(255,255,255,.07),rgba(255,255,255,.025))}
+#joystick{background:radial-gradient(circle,rgba(233,247,225,.17),rgba(8,39,46,.48));border-color:rgba(255,238,190,.62);box-shadow:inset 0 0 0 7px rgba(255,255,255,.045),0 6px 20px rgba(0,0,0,.16)}
+#stick{background:linear-gradient(145deg,#fff8df,#b7d8d2);border-color:#fff5d4;box-shadow:0 3px 10px rgba(0,0,0,.32)}
+
+/* Extra illustrated finish: subtle texture, depth, and a more tactile royal HUD. */
+#game-wrap{background:radial-gradient(ellipse at 50% 45%,#42b9c7 0%,#237e9a 68%,#123f58 100%)}
+canvas{image-rendering:auto}
+.brand,.stats{backdrop-filter:blur(8px) saturate(1.15)}
+#world-tools button,#world-panel,.action-btn,.zoom,.small-btn{transition:filter .16s ease,transform .16s ease,box-shadow .16s ease}
+#world-tools button:hover,.panel-action:hover,.action-btn:hover,.zoom:hover,.small-btn:hover{filter:brightness(1.12);box-shadow:0 5px 0 rgba(5,25,31,.4),0 8px 18px rgba(0,0,0,.22)}
+#message.show{animation:message-arrive .22s ease-out}
+@keyframes message-arrive{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}

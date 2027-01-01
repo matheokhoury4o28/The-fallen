@@ -60,3 +60,13 @@ This is an evolving prototype, not a finished commercial release. JavaScript syn
 ## Small sea obstacles
 - Added decorative rocky and grassy mini-islets along the sea routes between major islands.
 - Mini-islets are non-walkable scenery, so they create a more natural archipelago without breaking bridges, island ownership, or existing saves.
+
+
+## Graphics polish pass (January 2027)
+- Reworked island tiles with layered ground colors, small grass strokes, pebbles, flower heads, and raised-edge shadows.
+- Rebuilt tree rendering with bark, roots, layered leaf clusters, highlights, and tiny blossoms.
+- Added more character detail to the king: face highlights, hair shape, shorts stitching, royal belt jewel, crown gem, and armor highlights.
+- Replaced the simple seller box with a striped market stall and colorful goods.
+- Refined the HUD, panels, action buttons, and touch joystick with a warmer fantasy-adventure visual theme.
+
+These are code-drawn graphics so the game remains lightweight and works without downloading external assets. JavaScript syntax check passed; full in-browser gameplay testing is still required.
