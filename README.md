@@ -70,3 +70,9 @@ This is an evolving prototype, not a finished commercial release. JavaScript syn
 - Refined the HUD, panels, action buttons, and touch joystick with a warmer fantasy-adventure visual theme.
 
 These are code-drawn graphics so the game remains lightweight and works without downloading external assets. JavaScript syntax check passed; full in-browser gameplay testing is still required.
+
+
+## Integrated hand-painted art atlas
+- All 40 local sprites are packed into the single `assets.png` atlas in the repository root.
+- `game.js` draws the atlas regions for terrain, trees, resources, buildings, wildlife, and the king.
+- Upload `assets.png` alongside `index.html`, `style.css`, `game.js`, and `README.md`; do not put it in a subfolder.

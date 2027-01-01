@@ -2,6 +2,18 @@
   'use strict';
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
+  // One local art atlas keeps the game easy to upload and works on GitHub Pages.
+  const ART_NAMES = ['amber_ore','arch','berry_bush','cactus','campfire','chest','cottage','crystal','deer','dock','farm_patch','farm_tile','fence','fern','fish_barrel','fishing_net','flowers','grass_flowers','grass_rocks','king_back','king_front','king_side_left','king_side_right','king_walk_a','king_walk_b','lantern','logs','market','mushrooms','palm','rabbit','rock','sand_tile','shore_tile','snow_tile','soil_tile','stump','tree','volcanic_tile','wheat'];
+  const ART_RECTS = {"amber_ore":{"x":0,"y":0,"w":139,"h":143},"arch":{"x":143,"y":0,"w":148,"h":132},"berry_bush":{"x":295,"y":0,"w":163,"h":128},"cactus":{"x":462,"y":0,"w":136,"h":178},"campfire":{"x":602,"y":0,"w":162,"h":125},"chest":{"x":768,"y":0,"w":151,"h":139},"cottage":{"x":0,"y":182,"w":169,"h":161},"crystal":{"x":173,"y":182,"w":145,"h":173},"deer":{"x":322,"y":182,"w":147,"h":221},"dock":{"x":473,"y":182,"w":176,"h":162},"farm_patch":{"x":653,"y":182,"w":171,"h":145},"farm_tile":{"x":828,"y":182,"w":180,"h":170},"fence":{"x":0,"y":407,"w":158,"h":112},"fern":{"x":162,"y":407,"w":162,"h":126},"fish_barrel":{"x":328,"y":407,"w":145,"h":135},"fishing_net":{"x":477,"y":407,"w":167,"h":155},"flowers":{"x":648,"y":407,"w":140,"h":119},"grass_flowers":{"x":792,"y":407,"w":180,"h":170},"grass_rocks":{"x":0,"y":581,"w":180,"h":170},"king_back":{"x":184,"y":581,"w":106,"h":257},"king_front":{"x":294,"y":581,"w":109,"h":259},"king_side_left":{"x":407,"y":581,"w":98,"h":253},"king_side_right":{"x":509,"y":581,"w":96,"h":253},"king_walk_a":{"x":609,"y":581,"w":108,"h":251},"king_walk_b":{"x":721,"y":581,"w":106,"h":251},"lantern":{"x":831,"y":581,"w":98,"h":128},"logs":{"x":0,"y":844,"w":159,"h":136},"market":{"x":163,"y":844,"w":174,"h":166},"mushrooms":{"x":341,"y":844,"w":160,"h":139},"palm":{"x":505,"y":844,"w":165,"h":194},"rabbit":{"x":674,"y":844,"w":116,"h":189},"rock":{"x":794,"y":844,"w":166,"h":163},"sand_tile":{"x":0,"y":1042,"w":180,"h":170},"shore_tile":{"x":184,"y":1042,"w":192,"h":170},"snow_tile":{"x":380,"y":1042,"w":180,"h":170},"soil_tile":{"x":564,"y":1042,"w":180,"h":170},"stump":{"x":748,"y":1042,"w":172,"h":136},"tree":{"x":0,"y":1216,"w":174,"h":193},"volcanic_tile":{"x":178,"y":1216,"w":180,"h":170},"wheat":{"x":362,"y":1216,"w":158,"h":130}};
+  const artAtlas = new Image(); artAtlas.src = 'assets.png';
+  const art = Object.fromEntries(ART_NAMES.map(name => [name, artAtlas]));
+  function drawArt(name, x, y, w, h, flip=false) {
+    const img = art[name], r = ART_RECTS[name];
+    if (!img || !r || !img.complete || !img.naturalWidth) return false;
+    ctx.save();
+    if (flip) { ctx.translate(x+w/2,0); ctx.scale(-1,1); ctx.translate(-(x+w/2),0); }
+    ctx.drawImage(img, r.x, r.y, r.w, r.h, x, y, w, h); ctx.restore(); return true;
+  }
   const ui = {
     coins: document.getElementById('coins'), wood: document.getElementById('wood'),
     fish: document.getElementById('fish'), seeds: document.getElementById('seeds'),
@@ -177,50 +189,29 @@
   }
   function drawTile(tx,ty){
     const p=worldToScreen(tx*TILE,ty*TILE),z=state.camera.zoom,s=TILE*z;
-    // Biome-specific soil, turf, and edge colors create a hand-painted tile set.
-    let rim='#d9c18a',grass='#6cae69',edge='#4b8b59',speck='#3f8e55',soil='#987348';
-    if(tx>=4&&tx<=6&&ty>=-1&&ty<=1){rim='#aaa99c';grass='#8b9995';edge='#657a78';speck='#6a7d7a';soil='#777b73';}
-    if(tx>=9&&tx<=11&&ty>=-1&&ty<=1){rim='#a6b1ce';grass='#8293c7';edge='#596aa3';speck='#5b6bb0';soil='#7c83a8';}
-    if(tx>=-1&&tx<=1&&ty>=9&&ty<=11){rim='#9ca47a';grass='#587f58';edge='#365f48';speck='#3c6849';soil='#6b6245';}
-    if(tx>=9&&tx<=11&&ty>=-6&&ty<=-4){rim='#e3bd75';grass='#d7b66c';edge='#b18b48';speck='#c39a50';soil='#b38a4d';}
-    if(tx>=14&&tx<=16&&ty>=-6&&ty<=-4){rim='#9d6551';grass='#a95b45';edge='#713f38';speck='#d28a56';soil='#79483a';}
-    if(tx>=13&&tx<=15&&ty>=0&&ty<=2){rim='#d7e7ed';grass='#b8d9e5';edge='#7faab8';speck='#effaff';soil='#9fc8d4';}
-    if(tx>=13&&tx<=15&&ty>=5&&ty<=7){rim='#bfa77a';grass='#9c8658';edge='#6d593d';speck='#4c6b50';soil='#786144';}
-    if(tx>=13&&tx<=15&&ty>=10&&ty<=12){rim='#aaa7a0';grass='#8e9b9b';edge='#586c70';speck='#6d7f80';soil='#777d7a';}
-    if(tx>=20&&tx<=24&&ty>=-1&&ty<=1){rim='#9d6551';grass='#a95b45';edge='#713f38';speck='#d28a56';soil='#79483a';}
-    if(tx>=20&&tx<=24&&ty>=5&&ty<=7){rim='#d7e7ed';grass='#b8d9e5';edge='#7faab8';speck='#effaff';soil='#9fc8d4';}
-    if(tx>=20&&tx<=24&&ty>=11&&ty<=13){rim='#8b9bd0';grass='#6b83bc';edge='#4b5e9c';speck='#d6e7ff';soil='#536b9d';}
-    if(tx>=20&&tx<=24&&ty>=17&&ty<=19){rim='#81769f';grass='#5e547d';edge='#3d365d';speck='#d0b8f4';soil='#4a4265';}
-    if(tx>=-1&&tx<=1&&ty>=4&&ty<=6){rim='#c6b98a';grass='#79aa6b';edge='#527f52';speck='#4d8b55';soil='#a78c5d';}
-    // Soft offset shadow gives the land a raised, miniature-diorama feel.
-    ctx.fillStyle='rgba(8,37,44,.22)';roundRect(p.x-s/2+3*z,p.y-s/2+6*z,s,s,8*z,'rgba(8,37,44,.22)');
-    roundRect(p.x-s/2,p.y-s/2,s,s,8*z,rim,'rgba(68,75,57,.65)');
-    roundRect(p.x-s/2+3*z,p.y-s/2+3*z,s-6*z,s-6*z,6*z,soil,edge);
-    roundRect(p.x-s/2+5*z,p.y-s/2+5*z,s-10*z,s-10*z,5*z,grass);
-    // Painted light across the turf gives each square a soft, illustrated finish.
-    const turfGlow=ctx.createLinearGradient(p.x-s*.42,p.y-s*.42,p.x+s*.35,p.y+s*.42);
-    turfGlow.addColorStop(0,'rgba(255,255,204,.20)');turfGlow.addColorStop(.45,'rgba(255,255,255,.025)');turfGlow.addColorStop(1,'rgba(13,49,37,.17)');
-    roundRect(p.x-s/2+5*z,p.y-s/2+5*z,s-10*z,s-10*z,5*z,turfGlow);
-    // Layered ground flecks: tiny blades, soil flecks, stones and flower heads.
-    for(let i=0;i<17;i++){
-      const seed=(i*37+tx*19+ty*29+4000)%53;
-      const gx=p.x+(seed-26)*.78*z, gy=p.y+(((i*23+tx*11-ty*7+500)%49)-24)*.78*z;
-      if(i%5===0){ctx.fillStyle='rgba(255,239,182,.26)';ctx.beginPath();ctx.ellipse(gx,gy,3.2*z,1.5*z,-.4,0,Math.PI*2);ctx.fill();}
-      else {ctx.strokeStyle=i%3===0?edge:speck;ctx.lineWidth=Math.max(.7,z);ctx.beginPath();ctx.moveTo(gx,gy+2*z);ctx.quadraticCurveTo(gx-1.5*z,gy,gx+(i%2?2:-2)*z,gy-3*z);ctx.stroke();}
+    let tile='grass_flowers';
+    if(tx>=4&&tx<=6&&ty>=-1&&ty<=1)tile='grass_rocks';
+    if(tx>=9&&tx<=11&&ty>=-1&&ty<=1)tile='snow_tile';
+    if(tx>=-1&&tx<=1&&ty>=9&&ty<=11)tile='soil_tile';
+    if(tx>=9&&tx<=11&&ty>=-6&&ty<=-4)tile='sand_tile';
+    if(tx>=14&&tx<=16&&ty>=-6&&ty<=-4)tile='volcanic_tile';
+    if(tx>=13&&tx<=15&&ty>=0&&ty<=2)tile='snow_tile';
+    if(tx>=13&&tx<=15&&ty>=5&&ty<=7)tile='sand_tile';
+    if(tx>=13&&tx<=15&&ty>=10&&ty<=12)tile='grass_rocks';
+    if(tx>=20&&tx<=24&&ty>=-1&&ty<=1)tile='volcanic_tile';
+    if(tx>=20&&tx<=24&&ty>=5&&ty<=7)tile='snow_tile';
+    if(tx>=20&&tx<=24&&ty>=11&&ty<=13)tile='grass_rocks';
+    if(tx>=20&&tx<=24&&ty>=17&&ty<=19)tile='soil_tile';
+    if(tx>=-1&&tx<=1&&ty>=4&&ty<=6)tile='grass_rocks';
+    ctx.fillStyle='rgba(4,31,42,.28)';ctx.beginPath();ctx.ellipse(p.x+3*z,p.y+7*z,s*.48,s*.45,0,0,Math.PI*2);ctx.fill();
+    if(!drawArt(tile,p.x-s*.52,p.y-s*.52,s*1.04,s*1.04)){
+      roundRect(p.x-s/2,p.y-s/2,s,s,8*z,'#d9c18a','#4b8b59');
     }
-    // A few small stones sit half-sunken in the grass; their highlights add scale.
-    for(let i=0;i<2;i++){
-      const sx=p.x+(((i*23+tx*7-ty*11+120)%37)-18)*z,sy=p.y+(((i*19+tx*5+ty*13+90)%37)-18)*z;
-      ctx.fillStyle='rgba(27,56,43,.16)';ctx.beginPath();ctx.ellipse(sx+1*z,sy+2*z,3.4*z,2.2*z,-.25,0,Math.PI*2);ctx.fill();
-      ctx.fillStyle=i?'#b3b69a':'#d0c7a1';ctx.beginPath();ctx.ellipse(sx,sy,3*z,2*z,-.25,0,Math.PI*2);ctx.fill();
-      ctx.strokeStyle='rgba(255,255,220,.45)';ctx.lineWidth=Math.max(.6,z*.6);ctx.beginPath();ctx.moveTo(sx-1.4*z,sy-.6*z);ctx.lineTo(sx+.4*z,sy-1*z);ctx.stroke();
+    // A few extra grass strokes and tiny blossoms keep the island alive between art tiles.
+    for(let i=0;i<4;i++){
+      const gx=p.x+(((i*29+tx*17+ty*13+100)%47)-23)*z,gy=p.y+(((i*19+tx*7-ty*11+100)%47)-23)*z;
+      ctx.strokeStyle=i%2?'rgba(24,91,52,.55)':'rgba(241,235,164,.6)';ctx.lineWidth=Math.max(.7,z*.8);ctx.beginPath();ctx.moveTo(gx,gy+2*z);ctx.lineTo(gx+1.5*z,gy-2*z);ctx.stroke();
     }
-    for(let i=0;i<3;i++){
-      const fx=p.x+((i*17+tx*9+ty*5)%35-17)*z,fy=p.y+((i*13+tx*3-ty*7)%35-17)*z;
-      if((tx*3+ty+i)%4===0){ctx.fillStyle='#f6d77a';ctx.beginPath();for(let k=0;k<5;k++){const a=k*Math.PI*2/5;ctx.ellipse(fx+Math.cos(a)*2.1*z,fy+Math.sin(a)*2.1*z,1.6*z,2.3*z,a,0,Math.PI*2);}ctx.fill();ctx.fillStyle='#fff2c4';ctx.beginPath();ctx.arc(fx,fy,1.3*z,0,Math.PI*2);ctx.fill();}
-    }
-    // A thin top highlight makes each tile read clearly on mobile.
-    ctx.strokeStyle='rgba(255,255,225,.17)';ctx.lineWidth=Math.max(1,z);ctx.beginPath();ctx.moveTo(p.x-s/2+10*z,p.y-s/2+5*z);ctx.lineTo(p.x+s/2-10*z,p.y-s/2+5*z);ctx.stroke();
   }
   function drawBridge(tx,ty,t){
     const p=worldToScreen(tx*TILE,ty*TILE),z=state.camera.zoom,s=TILE*z;
@@ -233,6 +224,11 @@
   }
   function drawTree(o,t){
     const p=worldToScreen(o.x,o.y),z=state.camera.zoom;
+    if(drawArt('tree',p.x-31*z,p.y-58*z,62*z,72*z)){
+      ctx.fillStyle='rgba(10,37,31,.23)';ctx.beginPath();ctx.ellipse(p.x+2*z,p.y+10*z,21*z,6*z,.06,0,Math.PI*2);ctx.fill();
+      // Draw the canopy above the shadow so the trunk sits naturally on the ground.
+      drawArt('tree',p.x-31*z,p.y-60*z,62*z,72*z); return;
+    }
     // Deep layered shadow anchors the tree to the island.
     ctx.fillStyle='rgba(12,38,31,.28)';ctx.beginPath();ctx.ellipse(p.x+4*z,p.y+10*z,23*z,8*z,.08,0,Math.PI*2);ctx.fill();
     // Twisting trunk with bark highlights and roots.
@@ -255,6 +251,12 @@
   function drawObject(o,t){
     const p=worldToScreen(o.x,o.y),z=state.camera.zoom;
     if(o.type==='tree') return drawTree(o,t);
+    const artObjects={seller:['market',58,58],farm:['farm_patch',54,50],fish:['fish_barrel',48,45],rock:['rock',48,48],crystal:['crystal',48,58],cactus:['cactus',45,54],amberNode:['amber_ore',49,50],herb:['fern',42,42],glowMushroom:['mushrooms',45,43],birdNest:['fishing_net',43,38],shipwreck:['dock',55,43],treasure:['chest',46,43],ruins:['arch',48,50],animalShop:['market',54,54],stoneShop:['market',54,54],crystalShop:['market',54,54],swampShop:['market',54,54],desertShop:['market',54,54],volcanoShop:['market',54,54],frostShop:['market',54,54],pirateShop:['market',54,54],citadelShop:['cottage',58,55],sandNode:['rock',44,42],iceNode:['rock',44,44],pearlNode:['chest',39,37]};
+    if(o.type==='animal'){
+      const animalName=o.kind==='deer'?'deer':'rabbit';
+      if(drawArt(animalName,p.x-17*z,p.y-29*z,34*z,34*z))return;
+    }
+    if(artObjects[o.type]){const [name,w,h]=artObjects[o.type];if(drawArt(name,p.x-w*z/2,p.y-h*z*.82,w*z,h*z))return;}
     if(o.type==='seller'){
       // A tiny timber market stall with striped canvas, produce jars and a readable sign.
       ctx.fillStyle='rgba(19,37,32,.22)';ctx.beginPath();ctx.ellipse(p.x,p.y+11*z,24*z,7*z,0,0,Math.PI*2);ctx.fill();
@@ -340,7 +342,19 @@
   function drawPlayer(t){
     const p=worldToScreen(state.player.x,state.player.y),z=state.camera.zoom;
     const moving=Math.abs(state.joystick.x)+Math.abs(state.joystick.y)>0.12 || keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight||keys.w||keys.a||keys.s||keys.d;
-    const phase=t*.014,walk=moving?Math.sin(phase):0,bob=moving?Math.abs(Math.cos(phase))*1.8*z:0;
+    const phase=t*.014,bob=moving?Math.abs(Math.cos(phase))*2.2*z:Math.sin(t*.002)*.7*z;
+    if(art.king_front && art.king_front.complete && art.king_front.naturalWidth){
+      ctx.fillStyle='rgba(12,43,42,.30)';ctx.beginPath();ctx.ellipse(p.x,p.y+13*z,13*z,5*z,0,0,Math.PI*2);ctx.fill();
+      const h=59*z,w=34*z;
+      // Bob and a slight alternating lean create a readable walk cycle using the hand-painted king sprite.
+      ctx.save();ctx.translate(p.x,p.y+bob);ctx.rotate(moving?Math.sin(phase)*.035:0);
+      drawArt('king_front',-w/2,-h+13*z,w,h);ctx.restore();
+      if(state.gear.armor){ctx.fillStyle='rgba(204,221,239,.88)';ctx.fillRect(p.x-8*z,p.y-24*z+bob,16*z,9*z);ctx.fillStyle='#e6c36b';ctx.fillRect(p.x-2*z,p.y-21*z+bob,4*z,3*z);}
+      if(state.level>1){ctx.fillStyle='rgba(255,235,128,.85)';ctx.beginPath();ctx.arc(p.x+13*z,p.y-42*z+bob,2*z,0,Math.PI*2);ctx.fill();}
+      if(state.work){const wbar=34*z,ratio=Math.max(0,1-state.work.remaining/state.work.total);ctx.fillStyle='#15343b';ctx.fillRect(p.x-wbar/2,p.y-49*z,wbar,5*z);ctx.fillStyle='#f5d56a';ctx.fillRect(p.x-wbar/2,p.y-49*z,wbar*ratio,5*z);}
+      return;
+    }
+    const walk=moving?Math.sin(phase):0;
     const working=state.work&&state.work.action, swing=working?Math.sin(t*.025)*.8:0;
     const face= Math.cos(state.player.dir||0)>=0?1:-1;
     // Ground shadow and a more readable, layered character silhouette.
