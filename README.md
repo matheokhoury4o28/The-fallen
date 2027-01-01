@@ -1,20 +1,20 @@
 # The Fallen
 
-A small mobile-friendly browser game prototype about a fallen king rebuilding a tiny island.
+A mobile-friendly browser game prototype about a fallen king rebuilding a tiny island.
 
 ## Files
 - `index.html` — game page and interface
-- `style.css` — layout and mobile controls
-- `game.js` — world drawing, player movement/animation, gathering, farming, selling, expansion and local save
+- `style.css` — responsive interface and mobile controls
+- `game.js` — canvas graphics, directional player movement and walk-cycle animation, gathering, farming, selling, expansion and local save
 
-## Run locally
-Open `index.html` in a browser. For GitHub Pages, upload all three files to the repository root and enable Pages from the repository's Settings.
+## Run
+Upload all files into the root of your GitHub repository. Enable GitHub Pages in Settings → Pages, then open the Pages URL.
 
 ## Controls
 - Mobile: use the on-screen joystick.
 - Desktop: WASD or arrow keys.
-- Walk close to objects to reveal context-sensitive actions.
-- Use + / − to zoom and ? for the help panel.
+- Walk close to objects to reveal relevant interaction buttons.
+- Use + / − to zoom and ? for help.
 
 ## Notes
-This is a starter prototype, not a finished commercial game. It uses procedural canvas graphics, so no separate image assets are required. The game saves progress in browser local storage on the current device/browser. Clearing browser site data can erase that save.
+This prototype draws its graphics in Canvas, so no external image or sprite files are required. Player movement has an articulated procedural walk cycle rather than a separate sprite-sheet animation. Progress is saved in local storage on the current browser/device. Clearing browser site data can erase the save.
